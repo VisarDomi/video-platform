@@ -194,7 +194,8 @@ final class LocalListController: VideoListController {
     override func changed(_ video: ViewerVideo) {
         guard items.contains(where: { $0.filename == video.filename }) else { return }
         // OK/Cut/Return is a confirmed variant change, not a second recording.
-        // An older in-flight list response cannot undo its acknowledged result.
+        // An older in-flight list response cannot undo its acknowledged result, and the
+        // acknowledgement cannot undo a newer feed row of that variant (a cut's duration).
         mutationGeneration += 1
         renameBarrier = nil
         let item = ServerVideo(filename: video.filename, type: video.type, size: video.size,
@@ -202,9 +203,7 @@ final class LocalListController: VideoListController {
                                fileId: video.fileId, width: video.displaySize.map { Double($0.width) },
                                height: video.displaySize.map { Double($0.height) }, videoCodec: video.videoCodec,
                                frameRate: video.frameRate)
-        var next = items.filter { $0.filename != video.filename }
-        next.insert(item, at: next.insertionIndex(for: item))
-        publish(next)
+        publish(acknowledgingLocalVariant(items, item))
         cacheWriter.save(json: ListCache(provider: provider, epoch: epoch ?? "", revision: revision ?? 0, videos: items))
     }
 

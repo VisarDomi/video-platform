@@ -291,3 +291,20 @@ footage. An unresolved streamer is asked again at most hourly before its recordi
 stages (and while its short waits); when the server names it, the upload carries the real
 source and its unjoined short parts move to that streamer's pool. A recording with no
 provenance row at all is the only one that still waits for resolution.
+
+## A cut that kept its old size in the phone's list
+
+**Symptom.** After a Cut in a local iPhone app, the list kept showing the recording's
+size from before the cut (estimated from its duration), while the viewer played the
+shorter cut. Only a pull-down reload corrected it.
+
+**Cause.** When the viewer's Cut is acknowledged, it reports the edited variant to the
+list, carrying the duration the recording had before the cut. The server refreshes its
+list index before answering the cut, so the change feed's long poll usually delivers the
+cut's real row first. The acknowledgement then replaced that row with its stale copy, and
+because the feed had already moved past that revision, nothing replaced it again.
+
+**Fix.** An acknowledged variant keeps a row of that variant the feed already brought, as
+the PC listed it. When the acknowledgement comes first, its row only holds the place: the
+feed answer still in flight is discarded and asked for again, and its row replaces it.
+`apps/ios/Tests/RecordingLibraryTests.swift` checks both orders.

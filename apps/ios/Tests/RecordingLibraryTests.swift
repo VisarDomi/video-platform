@@ -32,6 +32,16 @@ struct RecordingLibraryTests {
         check(mergingLocalVideos([recording], set) == [edited, recording], "a variant joins beside its recording in the PC's order")
         let removal = ChangeSet(epoch: "e", revision: 5, videos: nil, changes: [.init(revision: 5, item: nil, removed: .init(filename: recording.filename, type: "edited"))])
         check(mergingLocalVideos([edited, recording], removal) == [recording], "a removal drops only its variant")
-        print("PASS: recordings library (HLS playlists, edit contract, dimensions, membership, cache compatibility, change merging)")
+        // A cut: the viewer's acknowledgement carries the recording's old length; the PC's row is the cut's.
+        let acknowledged = ServerVideo(filename: recording.filename, type: "edited", size: 0, duration: 120, isLive: false)
+        let other = ServerVideo(filename: "2026-01-02 120000 other", type: "original", size: 0, duration: 30, isLive: false)
+        check(acknowledgingLocalVariant([edited, other], acknowledged) == [edited, other],
+              "a cut the feed already listed keeps the PC's duration when the viewer acknowledges it")
+        check(acknowledgingLocalVariant([recording, other], acknowledged) == [acknowledged, other],
+              "an acknowledgement before the feed's row replaces the recording's variant")
+        let returned = ServerVideo(filename: recording.filename, type: "original", size: 0, duration: 60, isLive: false)
+        check(acknowledgingLocalVariant([edited, recording, other], returned) == [recording, other],
+              "an acknowledged variant leaves one row for the recording")
+        print("PASS: recordings library (HLS playlists, edit contract, dimensions, membership, cache compatibility, change merging, acknowledged variants)")
     }
 }

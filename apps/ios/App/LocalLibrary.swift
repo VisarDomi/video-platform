@@ -98,6 +98,18 @@ func mergingLocalVideos(_ current: [ServerVideo], _ set: ChangeSet) -> [ServerVi
     return items
 }
 
+// A variant change the viewer acknowledged (OK, Cut, Return original): the recording's row
+// becomes that variant. The viewer knows the variant, not what the PC made of it (a cut is
+// shorter than the recording it came from), so a row of that variant the change feed already
+// brought stays as the PC listed it; otherwise the acknowledged row holds the place until the
+// feed's row replaces it.
+func acknowledgingLocalVariant(_ current: [ServerVideo], _ acknowledged: ServerVideo) -> [ServerVideo] {
+    let item = current.first { $0.filename == acknowledged.filename && $0.type == acknowledged.type } ?? acknowledged
+    var items = current.filter { $0.filename != acknowledged.filename }
+    items.insert(item, at: items.insertionIndex(for: item))
+    return items
+}
+
 // The PC's recordings API for one provider (packages/server video.routes.ts, library-index.ts).
 struct LocalAPI: Sendable {
     let server: URL
