@@ -26,4 +26,5 @@ export type {
     UploadLimits,
     UploadNotification,
 } from "./uploadPlanner.js";
-export { diskPressureSummary } from "./diskPressure.js";
+export { diskPressureSummary, topCgroupIo } from "./diskPressure.js";
+export type { DiskPressureOptions } from "./diskPressure.js";
