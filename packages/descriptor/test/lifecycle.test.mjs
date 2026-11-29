@@ -110,6 +110,14 @@ process.on('SIGTERM',()=>{server.closeAllConnections();server.close(()=>process.
     assert.equal(typeof progress.elapsedSeconds, 'number');
     assert.match(progress.lastLogLine, /loading tensors/);
     assert('ioPressureSomeAvg10' in progress);
+    // How much of the model the server has read from the disk so far, against its size.
+    assert.equal(typeof progress.diskReadMB, 'number');
+    assert('modelMB' in progress && 'memAvailableMB' in progress);
+    // Once up, a slow start reports its whole duration with the same measurements.
+    const started = logs.map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.event === 'descriptor-started');
+    assert(started, 'expected a descriptor-started event after a slow start');
+    assert(started.elapsedSeconds >= 0.1);
+    assert.equal(typeof started.diskReadMB, 'number');
 });
 test('each job starts its own server and stops it when done, so nothing is held between jobs', async t=>{
     const {llama,config,root}=await fixture(t,'ready');

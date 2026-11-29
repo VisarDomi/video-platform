@@ -33,6 +33,29 @@ async function readIoPressureSomeAvg10(): Promise<number | null> {
     }
 }
 
+// What a model load has read from the disk so far (read_bytes of the server process, which
+// counts the model file's page faults too): about the model's size for a load from disk,
+// near zero for one served from the page cache. Null when unreadable.
+async function readProcessDiskReadMB(pid: number | undefined): Promise<number | null> {
+    if (!pid) return null;
+    try {
+        const text = await readFile(`/proc/${pid}/io`, "utf8");
+        const bytes = Number(text.match(/^read_bytes:\s+(\d+)/m)?.[1] ?? Number.NaN);
+        return Number.isFinite(bytes) ? Math.round(bytes / 1e6) : null;
+    } catch {
+        return null;
+    }
+}
+
+async function readMemAvailableMB(): Promise<number | null> {
+    try {
+        const kib = Number((await readFile("/proc/meminfo", "utf8")).match(/^MemAvailable:\s+(\d+)\s+kB/m)?.[1] ?? Number.NaN);
+        return Number.isFinite(kib) ? Math.round(kib / 1024) : null;
+    } catch {
+        return null;
+    }
+}
+
 // The managed server did not start: it failed to launch, exited, or did not answer its
 // health check in time. About the machine (a disk too slow to load the model, a busy GPU),
 // not the video being described, so a caller may simply try again later.
@@ -196,6 +219,18 @@ export class LlamaServer {
         });
     }
 
+    private async loadMeasurements(): Promise<{ ioPressureSomeAvg10: number | null; diskReadMB: number | null; modelMB: number | null; memAvailableMB: number | null }> {
+        const modelBytes = await Promise.all([this.config.modelPath, this.config.projectorPath]
+            .map(file => stat(file).then(info => info.size, () => 0)));
+        const modelMB = Math.round(modelBytes.reduce((sum, size) => sum + size, 0) / 1e6);
+        return {
+            ioPressureSomeAvg10: await readIoPressureSomeAvg10(),
+            diskReadMB: this.config.useExternalServer ? null : await readProcessDiskReadMB(this.child?.pid),
+            modelMB: this.config.useExternalServer ? null : modelMB || null,
+            memAvailableMB: await readMemAvailableMB(),
+        };
+    }
+
     private lastOutputLine(): string | null {
         const lines = this.logTail.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         return lines.length ? lines[lines.length - 1].slice(0, 200) : null;
@@ -216,14 +251,26 @@ export class LlamaServer {
                     signal: AbortSignal.timeout(Math.max(1, Math.min(this.config.healthRequestTimeoutMilliseconds, deadline - Date.now()))),
                 });
                 await response.body?.cancel();
-                if (response.ok) return;
+                if (response.ok) {
+                    // A slow start says, once it is up, how long it took and how much of the
+                    // model came from the disk: a cold read, or something else holding it up.
+                    const elapsedMilliseconds = Date.now() - startedAt;
+                    if (elapsedMilliseconds >= this.progressIntervalMilliseconds) {
+                        console.log(JSON.stringify({
+                            event: "descriptor-started",
+                            elapsedSeconds: elapsedMilliseconds / 1000,
+                            ...await this.loadMeasurements(),
+                        }));
+                    }
+                    return;
+                }
             } catch {
             }
             if (Date.now() >= nextProgress) {
                 console.log(JSON.stringify({
                     event: "descriptor-starting",
                     elapsedSeconds: (Date.now() - startedAt) / 1000,
-                    ioPressureSomeAvg10: await readIoPressureSomeAvg10(),
+                    ...await this.loadMeasurements(),
                     lastLogLine: this.lastOutputLine(),
                 }));
                 nextProgress = Date.now() + this.progressIntervalMilliseconds;
