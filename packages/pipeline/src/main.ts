@@ -28,7 +28,6 @@ import {
 import type { CampaignProviderFilter } from "./domain/types.js";
 import { runCampaignWorker } from "./commands/runCampaignWorker.js";
 import { parseRemuxOneArguments } from "./commands/remuxOneArguments.js";
-import { selectComparisonFile, writeComparisonReport } from "./commands/comparisonTrial.js";
 import { assertUploadProvider } from "./config/uploadProviders.js";
 import { checkRejectedPhrases } from "./metadata/rejectedPhraseCheck.js";
 import { retryRecording } from "./commands/retryRecording.js";
@@ -61,7 +60,6 @@ function usage(): never {
         "  plus each destination's own commands (its sites-file entry's \"commands\" package)",
         "  campaign-configure --provider all|SITE [--daily-upload-bytes N] [--trial-per-provider N|none] --apply",
         "  campaign-resume --apply | campaign-pause --apply | campaign-status | campaign-step --apply",
-        "  campaign-prepare --apply | campaign-select --file PATH --apply | comparison-report",
         "  campaign-worker (reserved for the future managed service)",
         "No command performs source cleanup. Network commands also require VIDEO_PIPELINE_NETWORK_UPLOADS=1.",
     ].join("\n"));
@@ -122,7 +120,7 @@ async function main(): Promise<void> {
     if (!["status", "discover-plan", "discover", "remux-one", "convert-sample", "describe-one", "process-one", "prepare-one", "provenance-refresh",
         "provenance-review", "provenance-set", "review", "retry", "upload-plan", "upload-one",
         "reconcile-uploads", "campaign-configure", "campaign-resume", "campaign-pause",
-        "campaign-status", "campaign-step", "campaign-worker", "campaign-prepare", "campaign-select", "comparison-report",
+        "campaign-status", "campaign-step", "campaign-worker",
         "upload-provider", "metadata-check", "uplink-probe", "carrier-init", "carrier-status", "carrier-recall",
         "carrier-writeoff", "carrier-pass", "office-tick", "accept-below-full-hd"].includes(command ?? "")) {
         // Not a core command: a destination's own (named by its sites-file entry), or none.
@@ -139,25 +137,6 @@ async function main(): Promise<void> {
     // anything, without it; session upkeep and reports run either way.
     if (!await initContentProfile() && ["campaign-worker", "campaign-step", "describe-one", "process-one", "prepare-one",
         "metadata-check", "retry", "upload-one", "office-tick"].includes(command ?? "")) contentProfile();
-    if (command === "campaign-prepare") {
-        requireApply(process.argv.slice(3));
-        assertCampaignIdle(pipelineConfig);
-        console.log(JSON.stringify(await setCampaignRunning(pipelineConfig, false, true), null, 2));
-        return;
-    }
-    if (command === "campaign-select") {
-        const args = process.argv.slice(3);
-        requireApply(args);
-        assertCampaignIdle(pipelineConfig);
-        const filePath = option(args, "--file");
-        if (!filePath || filePath.startsWith("--")) throw new Error("campaign-select requires --file PATH");
-        console.log(JSON.stringify(await selectComparisonFile(pipelineConfig, filePath), null, 2));
-        return;
-    }
-    if (command === "comparison-report") {
-        console.log(JSON.stringify(await writeComparisonReport(pipelineConfig), null, 2));
-        return;
-    }
     if (command === "discover-plan") {
         const finalizationContract = readFinalizationContract(pipelineConfig.finalizationDatabasePath);
         const plan = await planDiscovery(pipelineConfig.discoveryRoots);

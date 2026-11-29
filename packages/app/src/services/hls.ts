@@ -11,7 +11,6 @@ export interface PlaylistSegment {
 export interface PlaylistData {
 	segments: PlaylistSegment[];
 	isLive: boolean;
-	isFmp4: boolean;
 }
 
 export async function fetchPlaylist(video: Video): Promise<PlaylistData> {
@@ -32,8 +31,7 @@ export async function fetchPlaylist(video: Video): Promise<PlaylistData> {
 	}
 	return {
 		segments,
-		isLive: !text.includes('#EXT-X-ENDLIST'),
-		isFmp4: text.includes('#EXT-X-MAP:')
+		isLive: !text.includes('#EXT-X-ENDLIST')
 	};
 }
 

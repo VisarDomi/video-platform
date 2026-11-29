@@ -9,15 +9,9 @@ import argparse
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
-
-
-def removal_signature(row):
-    values = [row[key] for key in ("recording_id", "provider", "remote_id", "reason")]
-    return hashlib.sha256(json.dumps(values, ensure_ascii=True).encode()).hexdigest()
 
 
 def is_provider_removal_block(row, removals_for_recording):

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { watch, type FSWatcher } from "node:fs";
-import { link, lstat, mkdir, open, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readFile, readdir, unlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { syncDirectory as syncDirDurably, writeFileDurably } from "sdk";
+import logger from "../../core/logger.js";
 import { mp4Identity, mp4RenameName, MP4RenameError, type MP4Rename, type MP4RenameHooks } from "./mp4Identity.js";
 
 import { mediaMetadata, type MediaMetadata } from "./displayMetadata.js";
@@ -15,6 +17,16 @@ export function mp4Name(filename: unknown): filename is string {
     return originalVideoName(filename);
 }
 
+function sameVideo(a: MP4Video | undefined, b: MP4Video): boolean {
+    return a !== undefined
+        && a.filename === b.filename && a.fileId === b.fileId && a.size === b.size && a.duration === b.duration
+        && a.width === b.width && a.height === b.height && a.videoCodec === b.videoCodec && a.frameRate === b.frameRate;
+}
+
+function sameEntry(a: Entry | undefined, b: Entry): boolean {
+    return a !== undefined && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.inode === b.inode && sameVideo(a.video, b.video);
+}
+
 // The same revision/long-poll contract as recording lists, with flat completed MP4 files.
 // Metadata is cached by stat fingerprint. Playback always streams the original file.
 export class MP4Library {
@@ -22,6 +34,7 @@ export class MP4Library {
     get currentRevision(): number { return this.revision; }
     private revision = 0;
     private entries = new Map<string, Entry>();
+    private byFileId = new Map<string, Entry>();
     private log: Change[] = [];
     private waiters = new Set<() => void>();
     private watcher?: FSWatcher;
@@ -54,13 +67,17 @@ export class MP4Library {
             try {
                 const saved = JSON.parse(await readFile(this.stateFile, "utf8"));
                 if (saved.version === 1 || saved.version === 2) for (const entry of saved.entries ?? []) {
-                    if (mp4Name(entry?.video?.filename)) this.entries.set(entry.video.filename, entry);
+                    if (mp4Name(entry?.video?.filename)) {
+                        this.entries.set(entry.video.filename, entry);
+                        if (entry.video.fileId) this.byFileId.set(entry.video.fileId, entry);
+                    }
                 }
             } catch { /* A disposable cache: the directory remains the authority. */ }
             try { this.aliases = JSON.parse(await readFile(this.aliasesFile, "utf8")).aliases ?? {}; }
             catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
             await this.refresh();
-            this.timer = setInterval(() => void this.refresh().catch(error => console.error(`${this.label} library rescan:`, error.message)), 30_000);
+            if (this.closed) return;
+            this.timer = setInterval(() => void this.refresh().catch(error => logger.error(`${this.label} library rescan: ${error.message}`)), 30_000);
             this.timer.unref();
         })();
         this.started = starting;
@@ -76,7 +93,7 @@ export class MP4Library {
                 if (this.debounce) return;
                 this.debounce = setTimeout(() => {
                     this.debounce = undefined;
-                    void this.refresh().catch(error => console.error(`${this.label} library update:`, error.message));
+                    void this.refresh().catch(error => logger.error(`${this.label} library update: ${error.message}`));
                 }, 100);
             });
             this.watchedDirectory = identity;
@@ -111,7 +128,7 @@ export class MP4Library {
             }
             let metadata: MediaMetadata = { duration: 0 };
             try { const value = await this.probe(file); metadata = typeof value === "number" ? { duration: value } : value; }
-            catch { console.warn(`${this.label} MP4 metadata unavailable:`, filename); }
+            catch { logger.warn(`${this.label} MP4 metadata unavailable: ${filename}`); }
             const after = await lstat(file).catch(() => undefined);
             if (!after?.isFile() || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || after.ino !== stat.ino) {
                 // Do not replace a stable row with metadata read while a file was changing.
@@ -124,18 +141,25 @@ export class MP4Library {
             seen.add(fileId);
         }
         let changed = false;
+        let fingerprintsChanged = found.size !== this.entries.size;
+        const nextById = new Map<string, Entry>();
         for (const [filename, entry] of found) {
-            if (JSON.stringify(this.entries.get(filename)?.video) === JSON.stringify(entry.video)) continue;
+            nextById.set(entry.video.fileId, entry);
+            const existing = this.entries.get(filename);
+            if (!sameEntry(existing, entry)) fingerprintsChanged = true;
+            if (sameVideo(existing?.video, entry.video)) continue;
             this.record({ item: entry.video }); changed = true;
         }
         for (const filename of this.entries.keys()) if (!found.has(filename)) {
             this.record({ removed: { filename, type: "original" } }); changed = true;
+            fingerprintsChanged = true;
         }
-        const fingerprintsChanged = JSON.stringify([...this.entries]) !== JSON.stringify([...found]);
+        if (this.closed) return;
         this.entries = found;
+        this.byFileId = nextById;
         if (fingerprintsChanged) await this.save();
         if (changed) for (const done of [...this.waiters]) done();
-        this.follow(identity);
+        if (!this.closed) this.follow(identity);
     }
     private record(change: Omit<Change, "revision">) {
         this.log.push({ ...change, revision: ++this.revision });
@@ -144,10 +168,8 @@ export class MP4Library {
     private async save() {
         try {
             await mkdir(path.dirname(this.stateFile), { recursive: true });
-            await writeFile(`${this.stateFile}.tmp`, JSON.stringify({ version: 2, entries: [...this.entries.values()] }));
-            const handle = await open(`${this.stateFile}.tmp`, "r"); try { await handle.sync(); } finally { await handle.close(); }
-            await rename(`${this.stateFile}.tmp`, this.stateFile);
-        } catch (error) { console.warn(`${this.label} library cache could not save:`, (error as Error).message); }
+            await writeFileDurably(this.stateFile, JSON.stringify({ version: 2, entries: [...this.entries.values()] }), 0o600);
+        } catch (error) { logger.warn(`${this.label} library cache could not save: ${(error as Error).message}`); }
     }
     async videos(after?: string): Promise<MP4Video[]> {
         await this.start();
@@ -179,7 +201,7 @@ export class MP4Library {
         // A metadata probe for another new file must not hold existing playback
         // requests. fileById still verifies the actual inode and refreshes a miss.
         await this.start();
-        return [...this.entries.values()].find(entry => entry.video.fileId === id)?.video;
+        return this.byFileId.get(id)?.video;
     }
     async fileById(id: string): Promise<string | undefined> {
         if (!/^[a-f0-9]{24}$/.test(id)) return undefined;
@@ -195,12 +217,10 @@ export class MP4Library {
     }
     private async durableJSON(file: string, value: unknown) {
         await mkdir(path.dirname(file), { recursive: true });
-        const handle = await open(`${file}.tmp`, "w", 0o600);
-        try { await handle.writeFile(JSON.stringify(value) + "\n"); await handle.sync(); } finally { await handle.close(); }
-        await rename(`${file}.tmp`, file); await this.syncDirectory(path.dirname(file));
+        await writeFileDurably(file, JSON.stringify(value) + "\n", 0o600);
     }
     private async syncDirectory(directory: string) {
-        const handle = await open(directory, "r"); try { await handle.sync(); } finally { await handle.close(); }
+        await syncDirDurably(directory);
     }
     private async clearJournal() {
         await unlink(this.journalFile).catch(error => { if (error.code !== "ENOENT") throw error; });
@@ -254,7 +274,7 @@ export class MP4Library {
         await this.start();
         const operation = this.scanning.catch(() => undefined).then(async () => {
             await this.recoverRename(); await this.scan();
-            const current = [...this.entries.values()].find(entry => entry.video.fileId === id)?.video;
+            const current = this.byFileId.get(id)?.video;
             if (!current) throw new MP4RenameError(404, "The video no longer exists");
             const name = mp4RenameName(requested, originalVideoExtension(current.filename));
             if (current.filename === name) return current; // Safe acknowledgement retry.
@@ -263,13 +283,14 @@ export class MP4Library {
             const jobs = await this.renameHooks.prepare(current.filename, name, id, current.size);
             const change: MP4Rename = { version: 1, fileId: id, from: current.filename, to: name, bytes: current.size, jobs, stage: "prepared" };
             await this.durableJSON(this.journalFile, change); await this.recoverRename(); await this.scan();
-            return [...this.entries.values()].find(entry => entry.video.fileId === id)!.video;
+            return this.byFileId.get(id)!.video;
         });
         this.scanning = operation.then(() => undefined, () => undefined); return operation;
     }
     async stop() {
         this.closed = true; clearInterval(this.timer); clearTimeout(this.debounce); this.watcher?.close();
         for (const done of [...this.waiters]) done();
+        await this.started?.catch(() => undefined);
         await this.scanning.catch(() => undefined);
     }
 }

@@ -1,5 +1,6 @@
-import { lstat, realpath, unlink, open } from 'node:fs/promises';
+import { lstat, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { syncDirectory } from 'sdk';
 import type { PipelineDatabase } from '../db/pipelineDatabase.js';
 import type { PipelineConfig } from '../config.js';
 import { shutdownSignal } from '../shutdown.js';
@@ -10,7 +11,7 @@ import { artifactSha256 } from '../stages/validateArtifact.js';
 export async function cleanupAcceptedConversions(database: PipelineDatabase,
     config: Pick<PipelineConfig, 'cleanupEnabled' | 'stagingRoot'> & Partial<Pick<PipelineConfig, 'artifactsRoot'>>, now = new Date(), signal: AbortSignal = shutdownSignal) {
     const results: Array<{recordingId:string; bytes:number; disposition:string; error?:string; reason?:string}> = [];
-    if (!config.cleanupEnabled || database.getComparisonTrial()) return results;
+    if (!config.cleanupEnabled) return results;
     for (const receipt of database.pendingAcceptedConversions()) {
         if (signal?.aborted) break;
         try {
@@ -32,8 +33,7 @@ export async function cleanupAcceptedConversions(database: PipelineDatabase,
                 if (signal?.aborted) break;
                 await unlink(file);
             }
-            const directory=await open(path.dirname(file),'r');
-            try {await directory.sync();} finally {await directory.close();}
+            await syncDirectory(path.dirname(file));
             database.recordConversionDeletion(receipt.attemptId,null,now);
             results.push({recordingId:receipt.recordingId,bytes:info?.size??0,disposition:'conversion_deleted'});
         } catch(error) {

@@ -273,9 +273,17 @@ export class AuthService {
                 const totalMs = savedAt - startedAt;
                 if (totalMs >= Math.round(this.provider.intervals.shortTokenRefresh * 0.6)) {
                     const bag = this.authContext.getTokenBag();
-                    // A slow save is the disk's: say what it was doing.
-                    const disk = saveMs >= fetchMs ? ` disk: ${await diskPressureSummary()}` : "";
-                    this.siteLog.warn(`Slow short-refresh for ${this.account.email}: total=${totalMs}ms (fetch=${fetchMs}ms, save=${saveMs}ms)${disk} — ${bag ? this.provider.describeTokens(bag).summary : this.noTokensSummary()}`);
+                    const summary = bag ? this.provider.describeTokens(bag).summary : this.noTokensSummary();
+                    if (saveMs >= fetchMs) {
+                        // Sample disk pressure off the critical path so a 1 s cgroup sample never delays the next 5 s token refresh.
+                        void diskPressureSummary().then((disk) => {
+                            this.siteLog.warn(`Slow short-refresh for ${this.account.email}: total=${totalMs}ms (fetch=${fetchMs}ms, save=${saveMs}ms) disk: ${disk} — ${summary}`);
+                        }).catch(() => {
+                            this.siteLog.warn(`Slow short-refresh for ${this.account.email}: total=${totalMs}ms (fetch=${fetchMs}ms, save=${saveMs}ms) — ${summary}`);
+                        });
+                    } else {
+                        this.siteLog.warn(`Slow short-refresh for ${this.account.email}: total=${totalMs}ms (fetch=${fetchMs}ms, save=${saveMs}ms) — ${summary}`);
+                    }
                 }
                 consecutiveOk++;
                 if (!wasHealthy) {

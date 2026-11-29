@@ -7,7 +7,6 @@ import type { PipelineDatabase } from '../db/pipelineDatabase.js';
 export async function sweepMissingRecordings(database: PipelineDatabase,
     _config: Pick<PipelineConfig, 'cleanupEnabled' | 'stagingRoot'>, now = new Date()) {
     const changes: Array<{recordingId:string;provider:string;reason:string}>=[];
-    if(database.getComparisonTrial()) return changes;
     for(const recording of database.list()) {
         try {
             await access(recording.sourcePath);

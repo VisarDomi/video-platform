@@ -27,7 +27,7 @@ export interface OfficeTick {
 function campaignForbids(database: PipelineDatabase): string | null {
     const control = database.getCampaignControl();
     if (control.state === "paused" && control.resumeAt === null) return control.attentionReason ?? "the campaign is paused";
-    if (control.trialPerProvider !== null || database.getComparisonTrial()) return "a trial or comparison run keeps its own order";
+    if (control.trialPerProvider !== null) return "a trial run keeps its own order";
     return null;
 }
 

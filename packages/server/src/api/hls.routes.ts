@@ -19,6 +19,7 @@ router.get("/hls/:provider/:filename/playlist.m3u8", async (req, res) => {
         const content = await fs.readFile(playlistPath, MISC.ENCODING_UTF8);
 
         res.setHeader(API.HEADERS.CONTENT_TYPE, API.HEADERS.HLS_CONTENT_TYPE);
+        res.setHeader(API.HEADERS.CACHE_CONTROL, API.HEADERS.NO_CACHE);
         res.send(content);
     } catch (error: any) {
         if (error.name === "FileNotFoundError") {

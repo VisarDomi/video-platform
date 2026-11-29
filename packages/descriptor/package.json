@@ -5,25 +5,25 @@
     "private": true,
     "description": "Local native-video description engine",
     "main": "dist/index.js",
-    "types": "src/index.ts",
+    "types": "dist/index.d.ts",
     "exports": {
         ".": {
-            "types": "./src/index.ts",
+            "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
         }
     },
     "scripts": {
-        "build": "rm -rf dist && tsc",
+        "build": "tsc",
         "test": "npm run build && node --import ./test/support/originalProfile.mjs --test test/*.test.mjs",
-        "describe-one": "npm run build && node dist/describe-one.js",
-        "describe-one:bounded": "npm run build && node scripts/run-bounded-describe-one.mjs",
+        "describe-one": "node dist/describe-one.js",
+        "describe-one:bounded": "node scripts/run-bounded-describe-one.mjs",
         "runtime:install": "node scripts/install-runtime.mjs",
         "runtime:activate": "node scripts/activate-runtime.mjs"
     },
     "license": "MIT",
     "devDependencies": {
-        "@types/node": "20.8.10",
-        "typescript": "5.2.2"
+        "@types/node": "^22.19.0",
+        "typescript": "^5.9.3"
     },
     "dependencies": {
         "sdk": "1.0.0"

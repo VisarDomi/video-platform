@@ -1388,10 +1388,12 @@ final class ViewerController: UIViewController, UIScrollViewDelegate, UIGestureR
     func close(reveal: Bool = true) {
         guard presentation.close() else { return }
         monitor(false)
+        #if DEBUG || targetEnvironment(simulator)
         // The list is scrolled right after (measured: the frames of the next second are kept).
         FrameMonitor.shared.scrolling(true)
         FrameMonitor.shared.note("viewer closed")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { FrameMonitor.shared.scrolling(false) }
+        #endif
         FrameMonitor.shared.measure("viewer.close") { closeNow(reveal: reveal) }
     }
 

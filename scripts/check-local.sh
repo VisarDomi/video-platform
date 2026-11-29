@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every check this repository has, in a clone of it: install, build, each package's unit and
-# contract tests, the simulated sites' plug-ins, the iPhone engine's logic tests, and the
-# end-to-end runs against the simulator.
+# contract tests, the simulated sites' plug-ins, Python scripts/dashboard/VM tests, the
+# website checks, the iPhone engine's logic tests, and the end-to-end runs against the simulator.
 # A machine's own CI runs it on each new commit (the owner's PC: environment services/local-ci).
 #   bash scripts/check-local.sh            everything (about 15 minutes on two CPUs)
 #   bash scripts/check-local.sh --quick    without the end-to-end runs
@@ -13,17 +13,21 @@ step() { printf '\n== %s\n' "$*"; }
 step install
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
 step build
-npm run build:backend
-npm run build -w simulator
-npm run build:sim-plugins
+npm run build:all
+step "typecheck: website and live extensions"
+npm run check -w app
+npm run check -w live-extensions
 for workspace in sdk shared auth downloader server descriptor pipeline simulator; do
     step "tests: $workspace"
     npm test -w "$workspace"
 done
-step "tests: simulated sites' plug-ins"
+step "tests: simulated sites' plug-ins and profile"
 npm run test:sim-plugins
-step "tests: the website's providers"
+step "tests: Python scripts, dashboard and VM harness"
+npm run test:python
+step "tests: the website's providers and dashboard"
 npm run test:app:pages
+node --test packages/app/test/pipeline-dashboard.test.mjs
 step "tests: the iPhone engine (Swift for Linux)"
 if command -v swiftc >/dev/null || [ -x "$HOME/.local/share/swiftly/bin/swiftc" ] || [ "$(uname)" = Darwin ]; then
     bash apps/ios/scripts/test.sh
@@ -37,6 +41,8 @@ if [ "$quick" != --quick ]; then
     npm run e2e:pipeline
     step "end to end: pipeline (API host)"
     npm run e2e:pipeline -- --destination api-host
+    step "end to end: uplink"
+    npm run e2e:uplink
     step "end to end: file host"
     npm run e2e:file-host
 fi

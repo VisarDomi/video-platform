@@ -30,19 +30,25 @@ async function fixture(t) {
 
 test('overlapping stream and session saves commit the rotated token last', async t => {
     const { context, file, errors } = await fixture(t);
-    const writeFile = fs.writeFile;
+    const open = fs.open;
     let writes = 0;
     let releaseFirst;
     let firstWritten;
     const held = new Promise(resolve => { releaseFirst = resolve; });
     const started = new Promise(resolve => { firstWritten = resolve; });
-    t.mock.method(fs, 'writeFile', async (...args) => {
-        writes++;
-        await writeFile(...args);
-        if (writes === 1) {
-            firstWritten();
-            await held;
-        }
+    t.mock.method(fs, 'open', async (target, flags, ...rest) => {
+        const handle = await open(target, flags, ...rest);
+        if (flags !== 'wx') return handle;
+        const origWriteFile = handle.writeFile.bind(handle);
+        handle.writeFile = async (...args) => {
+            writes++;
+            await origWriteFile(...args);
+            if (writes === 1) {
+                firstWritten();
+                await held;
+            }
+        };
+        return handle;
     });
     syncBuiltinESMExports();
 
@@ -63,11 +69,11 @@ test('overlapping stream and session saves commit the rotated token last', async
 
 test('a failed save does not prevent a later token from being saved', async t => {
     const { context, file, errors } = await fixture(t);
-    const writeFile = fs.writeFile;
+    const open = fs.open;
     let writes = 0;
-    t.mock.method(fs, 'writeFile', async (...args) => {
-        if (++writes === 1) throw new Error('fixture write failure');
-        return writeFile(...args);
+    t.mock.method(fs, 'open', async (target, flags, ...rest) => {
+        if (flags === 'wx' && ++writes === 1) throw new Error('fixture write failure');
+        return open(target, flags, ...rest);
     });
     syncBuiltinESMExports();
     context.updateFromLogin(bag('old-token'));

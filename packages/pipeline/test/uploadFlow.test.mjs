@@ -138,31 +138,26 @@ test("production restores v1 model title plus basename; only explicit trials add
     }
 });
 
-test("orchestrator enables diagnostic titles only for a prepared comparison trial", async (t) => {
+test("orchestrator produces clean public titles with the recording identity suffix", async (t) => {
     const { root } = await rootFixture(t);
-    for (const comparison of [false, true]) {
-        const db = new PipelineDatabase(path.join(root, `titles-${comparison}.sqlite`));
-        try {
-            if (comparison) db.prepareComparisonTrial();
-            const recording = db.discover(input(root, "live-b", "2026-09-09 120000 12345"));
-            db.saveProvenance(recording.id, { observedIdentifier: "12345", status: "resolved", streamerId: "12345",
-                alias: "12345", streamerUrl: "https://live-b.example/12345/", aliasUrl: null, reason: null,
-                updatedAt: new Date().toISOString() });
-            const artifactPath = path.join(root, "fixture.mp4");
-            const orchestrator = new PipelineOrchestrator(db, {
-                remux: async () => artifactPath,
-                validateArtifact: async () => ({ path: artifactPath, sizeBytes: 100, sha256: "a".repeat(64),
-                    validatedAt: new Date().toISOString() }),
-                describe: async () => ({ artifactSha256: "a".repeat(64), promptVersion: "test", fps: 1,
-                    output: { title: "Natural public title", description: "Factual description." }, evidencePath: "fixture.json" }),
-            }, "test-worker");
-            for (let i = 0; i < 4; i++) await orchestrator.processRecording(recording.id);
-            assert.equal(db.get(recording.id).state, "metadata_ready");
-            assert.equal(db.getUploadMetadata(recording.id).title, comparison
-                ? "Natural public title [2026-09-09 120000 12345 | production-v6 | full]"
-                : "Natural public title [2026-09-09 120000 12345]");
-        } finally { db.close(); }
-    }
+    const db = new PipelineDatabase(path.join(root, "titles.sqlite"));
+    try {
+        const recording = db.discover(input(root, "live-b", "2026-09-09 120000 12345"));
+        db.saveProvenance(recording.id, { observedIdentifier: "12345", status: "resolved", streamerId: "12345",
+            alias: "12345", streamerUrl: "https://live-b.example/12345/", aliasUrl: null, reason: null,
+            updatedAt: new Date().toISOString() });
+        const artifactPath = path.join(root, "fixture.mp4");
+        const orchestrator = new PipelineOrchestrator(db, {
+            remux: async () => artifactPath,
+            validateArtifact: async () => ({ path: artifactPath, sizeBytes: 100, sha256: "a".repeat(64),
+                validatedAt: new Date().toISOString() }),
+            describe: async () => ({ artifactSha256: "a".repeat(64), promptVersion: "test", fps: 1,
+                output: { title: "Natural public title", description: "Factual description." }, evidencePath: "fixture.json" }),
+        }, "test-worker");
+        for (let i = 0; i < 4; i++) await orchestrator.processRecording(recording.id);
+        assert.equal(db.get(recording.id).state, "metadata_ready");
+        assert.equal(db.getUploadMetadata(recording.id).title, "Natural public title [2026-09-09 120000 12345]");
+    } finally { db.close(); }
 });
 
 test("a deferred stage leaves the recording in its state, unleased, for a later step", async (t) => {

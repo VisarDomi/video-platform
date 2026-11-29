@@ -22,8 +22,5 @@ export { CDN_FETCH_TIMEOUT_MS } from "sdk";
 
 export const ZERO_SEGMENT_COOLDOWN_MS = 20_000;
 
-export const AUTH_LOGIN_RETRY_MS = 30_000;
-export const AUTH_API_RATE_LIMIT_MS = 1_000;
-
 export const FILE_WATCHER_DEBOUNCE_MS = 500;
 export const STATUS_FILE_DEBOUNCE_MS = 200;

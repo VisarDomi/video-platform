@@ -2,16 +2,15 @@
 import QuartzCore
 import UIKit
 
-// Where scrolling loses frames, measured on the phone (Instruments cannot record it here): while
-// anything scrolls, every frame that takes longer than `hitch` is kept with the spans of our own
-// code that ran in it (measure) and what was handed to the screen in it (note: an image's size).
-// A long frame with no span of ours is the system's (Core Animation's commit or the render
-// server, often a large image). Read through DebugState ("frames"), which the apps write when
-// they leave the screen.
+// Where scrolling loses frames, measured in Debug/Simulator builds: while anything scrolls,
+// every frame that takes longer than `hitch` is kept with the spans of our own code that ran
+// in it (measure) and what was handed to the screen in it (note: an image's size). Read through
+// DebugState ("frames"). Release device builds compile this to zero-overhead no-ops.
 @MainActor
 public final class FrameMonitor {
     public static let shared = FrameMonitor()
 
+#if DEBUG || targetEnvironment(simulator)
     public struct Hitch {
         let at: Double
         let frame: Double
@@ -114,11 +113,28 @@ public final class FrameMonitor {
             },
         ]
     }
+#else
+    public var hitch: Double = 0.025
+    private init() {}
+
+    @inline(__always)
+    public func measure<T>(_ label: String, _ work: () throws -> T) rethrows -> T {
+        try work()
+    }
+
+    @inline(__always)
+    public func note(_ text: String) {}
+
+    @inline(__always)
+    public func scrolling(_ moving: Bool) {}
+#endif
 }
 
+#if DEBUG || targetEnvironment(simulator)
 private final class Target: NSObject {
     let action: (CADisplayLink) -> Void
     init(_ action: @escaping (CADisplayLink) -> Void) { self.action = action }
     @objc func fire(_ link: CADisplayLink) { action(link) }
 }
+#endif
 #endif

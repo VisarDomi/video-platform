@@ -4,8 +4,6 @@ import { PipelineDatabase, UPLOAD_CHECK_MILLISECONDS } from "../db/pipelineDatab
 import { cleanupAcceptedConversions } from "./acceptedConversions.js";
 import { inspectFinalizedRecording } from "../discovery/inspectRecording.js";
 import { createProviderUploader } from "../upload/providerFactory.js";
-import { writeComparisonReport } from "./comparisonTrial.js";
-import { CURRENT_PRODUCTION_VERSION } from "../domain/productionVersion.js";
 import { uploadLookupIdentity } from "../metadata/composeUploadMetadata.js";
 import { RECENT_UPLOADS_MILLISECONDS } from "../upload/uploadCoordinator.js";
 import { swappedWords, type Destination, type DestinationSession, type UploadLookup, type UploadLookupContext, type UploadProbe } from "sdk";
@@ -54,9 +52,6 @@ export async function reconcileDueUploads(config: PipelineConfig, now = new Date
     const database = new PipelineDatabase(config.databasePath);
     const results: unknown[] = [];
     try {
-        if (config.comparisonTrialOnly && database.getProductionVersion() !== CURRENT_PRODUCTION_VERSION) {
-            throw new Error("Retired-version verification must not run in the v4 comparison worker");
-        }
         results.push(...database.recoverInterruptedUploads(now));
         database.recoverAcceptedVerifications(now);
         results.push(...await cleanupAcceptedConversions(database,config,now));
@@ -165,7 +160,7 @@ export async function reconcileDueUploads(config: PipelineConfig, now = new Date
                 if (probe.outcome === "online" && probe.remoteUrl) {
                     const afterVerification = database.verifyUpload(confirmation.attemptId,remoteId,probe.remoteUrl,now);
                     await cleanupAcceptedConversions(database,config,now);
-                    if(config.cleanupEnabled && afterVerification.state==='upload_verified' && !database.getComparisonTrial()) database.transition(
+                    if(config.cleanupEnabled && afterVerification.state==='upload_verified') database.transition(
                         confirmation.recordingId,'upload_verified','cleanup_eligible','all required parts verified online',now);
                     results.push({
                         recordingId: confirmation.recordingId,
@@ -218,6 +213,5 @@ export async function reconcileDueUploads(config: PipelineConfig, now = new Date
         return { checkedAt: now.toISOString(), results };
     } finally {
         database.close();
-        if (config.comparisonTrialOnly) await writeComparisonReport(config);
     }
 }

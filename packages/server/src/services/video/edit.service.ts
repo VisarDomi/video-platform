@@ -7,7 +7,7 @@ import type { VideoRef } from "../../core/types.js";
 import { ALL_VIDEO_PATHS_TYPES, DESTINATIONS, FILE_EXTENSIONS, FILE_NAMES, HLS } from "../../core/constants.js";
 import { syncDirectory, writeFileAtomic } from "../../core/durableFile.js";
 import { EditConflictError } from "../../core/errors.js";
-import { FinalizationCheckpointStore, playlistFingerprint } from "../hls/finalizationCheckpointStore.js";
+import { playlistFingerprint, withCheckpointStore } from "../hls/finalizationCheckpointStore.js";
 import * as moveService from "./move.service.js";
 
 interface DerivePlaylistResult {
@@ -24,16 +24,7 @@ interface SourcePlaylistEntry {
     readonly mapLine: string | null;
 }
 
-async function syncPath(targetPath: string): Promise<void> {
-    const handle = await fsPromises.open(targetPath, "r");
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
-}
-
-async function writeFileDurably(filePath: string, content: string): Promise<void> {
+async function writeFileExclusiveDurably(filePath: string, content: string): Promise<void> {
     const handle = await fsPromises.open(filePath, "wx");
     try {
         await handle.writeFile(content, "utf-8");
@@ -180,12 +171,9 @@ async function rollBackEdit(intentPath: string, intent: EditIntent, options: Edi
         await fsPromises.rmdir(intent.building);
     }
     if (!await exists(intent.final)) {
-        const checkpoints = new FinalizationCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH);
-        try {
+        await withCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH, (checkpoints) => {
             checkpoints.clear(intent.final);
-        } finally {
-            checkpoints.close();
-        }
+        }, FINALIZATION_DB_PATH);
     }
     await fsPromises.unlink(intentPath);
     await syncDirectory(path.dirname(intentPath));
@@ -237,7 +225,7 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
     if (await exists(finalizedPath)) throw new Error(`Edited recording destination already exists: ${finalizedPath}`);
     // A fresh installation has no edited/ folder before its first edit; a new one is made
     // durable (its parent synced) before anything is built inside it.
-    if (await fsPromises.mkdir(editedRoot, { recursive: true }) !== undefined) await syncPath(path.dirname(editedRoot));
+    if (await fsPromises.mkdir(editedRoot, { recursive: true }) !== undefined) await syncDirectory(path.dirname(editedRoot));
 
     const id = randomUUID();
     const intentPath = path.join(editedRoot, `${INTENT_PREFIX}${id}${INTENT_SUFFIX}`);
@@ -246,12 +234,12 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
     await writeFileAtomic(intentPath, JSON.stringify(intent));
     try {
         await fsPromises.mkdir(buildingPath);
-        await syncPath(editedRoot);
+        await syncDirectory(editedRoot);
 
         const moved = await Promise.allSettled(validSegments.map((file) =>
             fsPromises.rename(path.join(videoPath, file), path.join(buildingPath, file))));
-        await syncPath(buildingPath);
-        await syncPath(videoPath);
+        await syncDirectory(buildingPath);
+        await syncDirectory(videoPath);
         const failedMove = moved.find((result): result is PromiseRejectedResult => result.status === "rejected");
         if (failedMove) throw failedMove.reason;
 
@@ -259,14 +247,14 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
             await Promise.all(initFiles.map(f =>
                 fsPromises.copyFile(path.join(videoPath, f), path.join(buildingPath, f))
             ));
-            await Promise.all(initFiles.map((file) => syncPath(path.join(buildingPath, file))));
+            await Promise.all(initFiles.map((file) => syncDirectory(path.join(buildingPath, file))));
             logger.debug(`[edit] ${filename}: copied ${initFiles.length} init files: ${initFiles.join(", ")}`);
         }
 
         const playlistPath = path.join(videoPath, FILE_NAMES.HLS_PLAYLIST);
         const originalPlaylist = await fsPromises.readFile(playlistPath, "utf-8");
         const playlistResult = deriveEditedPlaylist(originalPlaylist, segmentSet);
-        await writeFileDurably(
+        await writeFileExclusiveDurably(
             path.join(buildingPath, FILE_NAMES.HLS_PLAYLIST),
             playlistResult.content,
         );
@@ -275,14 +263,13 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
             throw new Error(`[edit] ${filename}: fmp4 playlist lost #EXT-X-MAP tag`);
         }
 
-        await syncPath(buildingPath);
+        await syncDirectory(buildingPath);
         // The kept segments came from an already-validated recording and were
         // never modified: record a ready checkpoint by derivation instead of
         // re-running media validation. Both the pipeline's authority check and
         // the historical verifier accept this checkpoint, so the edited
         // recording is validated exactly once — at capture.
-        const checkpointStore = new FinalizationCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH);
-        try {
+        await withCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH, (checkpointStore) => {
             checkpointStore.write(finalizedPath, playlistFingerprint(playlistResult.content), {
                 version: 2,
                 status: "ready",
@@ -297,11 +284,9 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
                 error: null,
                 trustedDerivation: "edited-from-validated-recording",
             });
-        } finally {
-            checkpointStore.close();
-        }
+        }, FINALIZATION_DB_PATH);
         await fsPromises.rename(buildingPath, finalizedPath);
-        await syncPath(editedRoot);
+        await syncDirectory(editedRoot);
     } catch (error) {
         await rollBackEdit(intentPath, intent, options).catch((rollbackError) =>
             logger.error(`[edit] ${filename}: undoing the failed cut failed; the next start retries it`, { message: rollbackError?.message }));

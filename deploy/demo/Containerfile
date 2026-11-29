@@ -2,19 +2,37 @@
 #   podman build -t localhost/video-platform-demo:latest -f deploy/demo/Containerfile .
 # The build context is the repository; .containerignore keeps out private/ (a deployment's
 # own code never enters an image), installed modules and build output.
-FROM docker.io/library/node:22.19.0-trixie-slim
+FROM docker.io/library/node:22-trixie-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg openssl python3 ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY . .
+COPY package.json package-lock.json ./
+COPY packages/app/package.json packages/app/
+COPY packages/auth/package.json packages/auth/
+COPY packages/descriptor/package.json packages/descriptor/
+COPY packages/downloader/package.json packages/downloader/
+COPY packages/live-extensions/package.json packages/live-extensions/
+COPY packages/pipeline/package.json packages/pipeline/
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/server/package.json packages/server/
+COPY packages/shared/package.json packages/shared/
+COPY packages/simulator/package.json packages/simulator/
+COPY plugins/api-host/package.json plugins/api-host/
+COPY plugins/file-host/package.json plugins/file-host/
+COPY plugins/fmp4-live/package.json plugins/fmp4-live/
+COPY plugins/form-host/package.json plugins/form-host/
+COPY plugins/ladder-live/package.json plugins/ladder-live/
+COPY plugins/ts-live/package.json plugins/ts-live/
+COPY profiles/tennis/package.json profiles/tennis/
 # No browser is downloaded: the demo's sites need none.
-RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund \
- && npm run build:backend \
+RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
+
+COPY . .
+RUN npm run build \
  && npm run build -w simulator \
- && npm run build:sim-plugins \
  && test ! -e private
 
 # Everything the demo keeps lives under $HOME, on the pod's volume.

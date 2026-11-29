@@ -12,7 +12,7 @@ import { PipelineDatabase } from "../dist/db/pipelineDatabase.js";
 import { CampaignWorker } from "../dist/campaign/campaignWorker.js";
 import { TargetCatalogResolver } from "../dist/provenance/targetResolver.js";
 import { inspectFinalizedRecording } from "../dist/discovery/inspectRecording.js";
-import { HumanActionRequiredError } from "../dist/upload/browserUpload.js";
+import { HumanActionRequiredError } from "sdk";
 import { ProviderSessionLostError } from "../dist/upload/providerWarnings.js";
 import { campaignStatus, configureCampaign, setCampaignRunning } from "../dist/commands/campaign.js";
 
@@ -64,7 +64,7 @@ async function campaignWorkerFixture(t) {
     assert.equal(inspection.status, "finalized");
     const recording = database.discover(inspection.recording);
     advanceToMetadataReady(database, recording, root);
-    const config = { ...pipelineConfig, comparisonTrialOnly: false, finalizationDatabasePath: finalizationPath };
+    const config = { ...pipelineConfig, finalizationDatabasePath: finalizationPath };
     const resolver = TargetCatalogResolver.load({ resolveIdentifier: async () => null });
     return { database, config, resolver, recording, sourcePath };
 }
@@ -334,7 +334,7 @@ test("campaign intent and limits persist independently of worker lifetime", asyn
     }, { state: "running", provider: "live-c", limit: 123_456_789 });
     reopened.setCampaignState("paused");
     reopened.close();
-    const configured = configureCampaign({ ...pipelineConfig, comparisonTrialOnly: false, databasePath }, "all", undefined, 10);
+    const configured = configureCampaign({ ...pipelineConfig, databasePath }, "all", undefined, 10);
     assert.equal(configured.dailyUploadLimitBytes, 123_456_789);
     assert.equal(configured.state, "paused");
     assert.equal(configured.trialPerProvider, 10);
@@ -357,7 +357,7 @@ test("a 30-recording trial stops at ten per provider, persists, and normal resum
     const databasePath = path.join(root, "pipeline.sqlite");
     let database = new PipelineDatabase(databasePath);
     t.after(() => database.close());
-    const config = { ...pipelineConfig, comparisonTrialOnly: false, databasePath, finalizationDatabasePath, discoveryRoots: roots, cleanupEnabled: false };
+    const config = { ...pipelineConfig, databasePath, finalizationDatabasePath, discoveryRoots: roots, cleanupEnabled: false };
     const resolver = { resolve: async (candidate) => ({
         observedIdentifier: candidate.provider, status: "resolved", streamerId: "streamer", alias: candidate.provider,
         streamerUrl: "https://example.com/streamer", aliasUrl: null, reason: null, updatedAt: new Date().toISOString(),
@@ -496,7 +496,7 @@ test("campaign resume performs a pending production rollover and archives retire
     raw.close();
 
     const config = {
-        ...pipelineConfig, comparisonTrialOnly: false,
+        ...pipelineConfig,
         databasePath,
         artifactsRoot,
         stagingRoot,
@@ -622,7 +622,7 @@ test("already-discovered recordings missing provenance resolve on demand instead
             id: identifier, label: identifier, channelUrl: `https://${provider}.example/${identifier}/`, aliasUrl: null,
         }),
     });
-    const config = { ...pipelineConfig, comparisonTrialOnly: false, automaticShortsEnabled: false,
+    const config = { ...pipelineConfig, automaticShortsEnabled: false,
         finalizationDatabasePath: finalizationPath, discoveryRoots: [] };
     const worker = new CampaignWorker(database, config, resolver);
     const step = await worker.step(new Date("2026-11-25T03:00:00Z"));
@@ -656,7 +656,7 @@ async function describedWithoutUpload(t, provenance) {
     if (provenance) database.saveProvenance(recording.id, { observedIdentifier: "nameless", status: "review_required",
         streamerId: null, alias: null, streamerUrl: null, aliasUrl: null, reason: "identifier_not_resolved_by_server", ...provenance });
     database.setCampaignState("running");
-    const config = { ...pipelineConfig, comparisonTrialOnly: false, automaticShortsEnabled: false,
+    const config = { ...pipelineConfig, automaticShortsEnabled: false,
         finalizationDatabasePath: finalizationPath, discoveryRoots: [] };
     return { database, config, recording };
 }

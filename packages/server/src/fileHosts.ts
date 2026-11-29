@@ -1,3 +1,4 @@
+import "./threadPool.js";
 import express from "express";
 import cors from "cors";
 import https from "node:https";
@@ -5,11 +6,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { loadFileHostPlugin, parseFileHosts } from "sdk";
-import { servicesDataRoot, sitesFilePath } from "shared";
+import { createLogger, servicesDataRoot, sitesFilePath } from "shared";
 import { createFileHostRoutes } from "./api/fileHost.routes.js";
 import { createFileHostLibraryFallback, createFileHostLibraryRoutes } from "./api/fileHostLibrary.routes.js";
 import { FileHostDownloads } from "./services/fileHostDownloads.js";
 import { MP4Library } from "./services/video/mp4Library.js";
+
+const logger = createLogger("file-hosts");
 
 // The file hosts of the sites file ("fileHosts"), each a one-at-a-time download queue and
 // its local library, on HTTPS :9998. An independently restartable byte-copy service: no
@@ -22,7 +25,7 @@ const entries = parseFileHosts(readFileSync(file, "utf8"), file);
 // failed, without systemd restarting it (the unit's RestartPreventExitStatus).
 const NOTHING_TO_SERVE = 78;
 if (entries.length === 0) {
-    console.error(`${file} names no file host ("fileHosts"); nothing to serve`);
+    logger.error(`${file} names no file host ("fileHosts"); nothing to serve`);
     process.exit(NOTHING_TO_SERVE);
 }
 
@@ -54,7 +57,7 @@ for (const entry of entries) {
             commit: (change) => queue.commitLocalRename(change),
         },
     });
-    void library.start().catch((error) => console.error(`${plugin.label} library startup:`, error.message));
+    void library.start().catch((error) => logger.error(`${plugin.label} library startup: ${error.message}`));
     app.use(createFileHostRoutes(queue));
     app.use(createFileHostLibraryRoutes(entry.id, plugin.label, library));
     running.push({ queue, library });
@@ -63,7 +66,7 @@ app.use(createFileHostLibraryFallback(entries.map((entry) => entry.id)));
 const server = https.createServer({
     key: readFileSync(path.join(certificates, "key.pem")),
     cert: readFileSync(path.join(certificates, "cert.pem")),
-}, app).listen(port, "0.0.0.0", () => console.info(`File host queue (${entries.map((entry) => entry.id).join(", ")}) listening on HTTPS :${port}`));
+}, app).listen(port, "0.0.0.0", () => logger.info(`File host queue (${entries.map((entry) => entry.id).join(", ")}) listening on HTTPS :${port}`));
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
     for (const { queue } of running) queue.stop();
     server.close();

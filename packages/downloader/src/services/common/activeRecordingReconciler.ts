@@ -57,11 +57,27 @@ async function readTail(filePath: string): Promise<string | null> {
     }
 }
 
-async function inspectActiveRecording(recordingPath: string): Promise<ActiveRecording | NonResumableRecording | null> {
+interface InspectionCacheEntry {
+    mtimeMs: number;
+    size: number;
+    result: ActiveRecording | NonResumableRecording;
+}
+
+async function inspectActiveRecording(
+    recordingPath: string,
+    cache?: Map<string, InspectionCacheEntry>,
+): Promise<ActiveRecording | NonResumableRecording | null> {
     const alias = aliasFromFolderName(path.basename(recordingPath));
     if (!alias) return null;
     const playlistPath = path.join(recordingPath, "playlist.m3u8");
-    const tail = await readTail(playlistPath);
+    const playlistStat = await stat(playlistPath).catch((error: any) => error?.code === "ENOENT" ? null : Promise.reject(error));
+    if (playlistStat && cache) {
+        const cached = cache.get(recordingPath);
+        if (cached && cached.mtimeMs === playlistStat.mtimeMs && cached.size === playlistStat.size) {
+            return cached.result;
+        }
+    }
+    const tail = playlistStat ? await readTail(playlistPath) : null;
     const names = (tail ?? "").split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) => line !== "" && !line.startsWith("#"));
@@ -82,13 +98,10 @@ async function inspectActiveRecording(recordingPath: string): Promise<ActiveReco
         if (!identity) return { kind: tail === null || names.length === 0 ? "empty" : "legacy", path: recordingPath };
         activityMtimeMs = (await stat(recordingPath)).mtimeMs;
     } else {
-        activityMtimeMs = (await stat(playlistPath)).mtimeMs;
+        activityMtimeMs = playlistStat ? playlistStat.mtimeMs : (await stat(playlistPath)).mtimeMs;
     }
 
-    if (!identity) {
-        return { kind: names.length === 0 ? "empty" : "legacy", path: recordingPath };
-    }
-    return {
+    const result: ActiveRecording = {
         kind: "resumable",
         path: recordingPath,
         alias,
@@ -96,6 +109,10 @@ async function inspectActiveRecording(recordingPath: string): Promise<ActiveReco
         playlistMtimeMs: activityMtimeMs,
         hasEndlist: (tail ?? "").split(/\r?\n/).some((line) => line.trim() === "#EXT-X-ENDLIST"),
     };
+    if (playlistStat && cache) {
+        cache.set(recordingPath, { mtimeMs: playlistStat.mtimeMs, size: playlistStat.size, result });
+    }
+    return result;
 }
 
 export class ActiveRecordingReconciler {
@@ -103,6 +120,7 @@ export class ActiveRecordingReconciler {
     private readonly confirmations = new Map<string, TerminalConfirmation>();
     // Sessions without media whose streamer the provider reports offline, by streamer.
     private readonly sessionConfirmations = new Map<string, Omit<TerminalConfirmation, "playlistMtimeMs">>();
+    private readonly inspectionCache = new Map<string, InspectionCacheEntry>();
 
     constructor(
         private readonly providerName: string,
@@ -164,9 +182,12 @@ export class ActiveRecordingReconciler {
             throw error;
         }
 
+        const seenPaths = new Set<string>();
         for (const entry of entries) {
             if (!entry.isDirectory()) continue;
-            const recording = await inspectActiveRecording(path.join(this.activeRoot, entry.name));
+            const recordingPath = path.join(this.activeRoot, entry.name);
+            seenPaths.add(recordingPath);
+            const recording = await inspectActiveRecording(recordingPath, this.inspectionCache);
             if (!recording) continue;
             if (recording.kind !== "resumable") {
                 if (this.downloadsManager.getActiveSegmentPaths().has(recording.path)) continue;
@@ -231,6 +252,10 @@ export class ActiveRecordingReconciler {
             ) {
                 await this.finalize(targetId, recording.path, "terminal provider state confirmed for 60s without media progress");
             }
+        }
+
+        for (const cachedPath of this.inspectionCache.keys()) {
+            if (!seenPaths.has(cachedPath)) this.inspectionCache.delete(cachedPath);
         }
 
         return { resumePaths };

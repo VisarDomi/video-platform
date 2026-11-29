@@ -51,9 +51,6 @@ export async function uploadOne(
         if (!recording) {
             throw new Error(`Unknown pipeline recording ${recordingId}`);
         }
-        if ((config.comparisonTrialOnly || database.getComparisonTrial()) && !database.comparisonAllows(recording)) {
-            throw new Error("Upload refused: recording is not in the explicit comparison selection");
-        }
         if (!database.hasResolutionPolicyAssessment(recordingId, RESOLUTION_POLICY_VERSION)) {
             throw new Error(
                 `Recording ${recordingId} has not passed ${RESOLUTION_POLICY_VERSION}; run it through the campaign before upload`,

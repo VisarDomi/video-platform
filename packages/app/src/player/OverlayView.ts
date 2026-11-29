@@ -1,4 +1,3 @@
-import { getProvider } from '../providers/index.js';
 import { VIDEO_TYPE } from '../constants.js';
 import { DownloadListButton, type Membership } from './DownloadListButton.js';
 import type { Video } from '../types.js';
@@ -19,8 +18,6 @@ export interface OverlayActions {
 	onReturnOriginal(): void;
 	onSaveOrCut(playbackDuration: number): void;
 	onAddMarker(): void;
-	onToggleFollow(): void;
-	onBlock(): void;
 }
 
 export class OverlayView {
@@ -37,10 +34,7 @@ export class OverlayView {
 	private readonly returnOriginal = button('🔄');
 	private readonly saveCut = button();
 	private readonly addMarker = button('📍');
-	private readonly follow = button();
-	private readonly block = button();
 	private readonly timeContainer = element('div', 'time-display-container');
-	private blockConfirm = false;
 
 	private video: Video | null = null;
 	private timeline: OverlayTimeline = {
@@ -51,6 +45,8 @@ export class OverlayView {
 		isLive: false
 	};
 	private segments: readonly number[] = [];
+	private renderedMarkersDuration = -1;
+	private renderedMarkersRef: readonly number[] | null = null;
 	private muted = true;
 	private uiVisible = true;
 	private interactive = true;
@@ -67,9 +63,7 @@ export class OverlayView {
 		const buttons = element('div', 'buttons');
 		buttons.append(
 			this.muteUndo,
-			this.follow,
 			this.membership.element,
-			this.block,
 			this.returnOriginal,
 			this.saveCut,
 			this.addMarker
@@ -81,27 +75,20 @@ export class OverlayView {
 		this.returnOriginal.addEventListener('click', actions.onReturnOriginal);
 		this.saveCut.addEventListener('click', () => actions.onSaveOrCut(this.effectiveDuration()));
 		this.addMarker.addEventListener('click', actions.onAddMarker);
-		this.follow.addEventListener('click', actions.onToggleFollow);
-		// Blocking asks once more, as in Stream Viewer.
-		this.block.addEventListener('click', () => {
-			if (!this.blockConfirm) { this.blockConfirm = true; this.renderButtons(); return; }
-			this.blockConfirm = false;
-			actions.onBlock();
-		});
 		this.progress.addEventListener('pointerdown', this.handlePointerDown);
 		this.render();
 	}
 
 	setVideo(video: Video | null): void {
-		if (video?.filename !== this.video?.filename) this.blockConfirm = false;
 		this.video = video;
 		this.render();
 	}
 
 	setTimeline(timeline: OverlayTimeline): void {
+		const liveChanged = timeline.isLive !== this.timeline.isLive;
 		this.timeline = timeline;
 		this.renderTimeline();
-		this.renderButtons();
+		if (liveChanged) this.renderButtons();
 	}
 
 	setMuted(muted: boolean): void {
@@ -131,7 +118,7 @@ export class OverlayView {
 	}
 
 	private render(): void {
-		this.name.textContent = this.video?.title ?? this.video?.filename ?? '';
+		this.name.textContent = this.video?.filename ?? '';
 		this.renderVisibility();
 		this.renderTimeline();
 		this.renderButtons();
@@ -140,14 +127,6 @@ export class OverlayView {
 	private renderVisibility(): void {
 		const visible = this.uiVisible && this.video !== null;
 		this.element.hidden = !visible;
-		// Live streams have no timeline to show or seek, as in Stream Viewer.
-		this.timeContainer.hidden = this.progress.hidden = this.isLiveStream();
-	}
-
-	private isLiveStream(): boolean {
-		if (!this.video) return false;
-		const source = getProvider(this.video.provider);
-		return source.kind === 'online' && source.live !== undefined;
 	}
 
 	private renderTimeline(): void {
@@ -160,6 +139,9 @@ export class OverlayView {
 		this.progress.setAttribute('aria-valuenow', String(this.timeline.currentTime));
 		this.progress.setAttribute('aria-valuemin', '0');
 		this.progress.setAttribute('aria-valuemax', String(duration));
+		if (duration === this.renderedMarkersDuration && this.segments === this.renderedMarkersRef) return;
+		this.renderedMarkersDuration = duration;
+		this.renderedMarkersRef = this.segments;
 		this.markerLayer.replaceChildren();
 		this.segmentText.replaceChildren();
 		if (duration <= 0) return;
@@ -184,20 +166,11 @@ export class OverlayView {
 	}
 
 	private renderButtons(): void {
-		const local = this.video !== null && getProvider(this.video.provider).kind === 'local';
-		const live = this.isLiveStream();
-		this.follow.hidden = this.block.hidden = !live;
-		this.follow.textContent = this.video?.following ? '❤️' : '🤍';
-		this.follow.title = 'Follow or unfollow';
-		this.block.textContent = this.blockConfirm ? '❓' : '🚫';
-		this.block.title = this.blockConfirm ? 'Tap again to block' : 'Block';
-		const isOriginal = local && this.video?.type === VIDEO_TYPE.ORIGINAL && this.timeline.isLive === false;
-		const isEdited = local && this.video?.type === VIDEO_TYPE.EDITED;
+		const isOriginal = this.video?.type === VIDEO_TYPE.ORIGINAL && this.timeline.isLive === false;
+		const isEdited = this.video?.type === VIDEO_TYPE.EDITED;
 		const hasSegments = isOriginal && this.segments.length > 0;
 		// Every control is re-enabled here: a scroll disables them all (below) until it settles.
 		this.muteUndo.disabled = false;
-		this.follow.disabled = false;
-		this.block.disabled = false;
 		this.returnOriginal.disabled = false;
 		this.addMarker.disabled = false;
 		this.muteUndo.textContent = hasSegments ? '↪️' : this.muted ? '🔇' : '🔊';
@@ -211,8 +184,6 @@ export class OverlayView {
 		if (!this.interactive) {
 			for (const control of [
 				this.muteUndo,
-				this.follow,
-				this.block,
 				this.returnOriginal,
 				this.saveCut,
 				this.addMarker

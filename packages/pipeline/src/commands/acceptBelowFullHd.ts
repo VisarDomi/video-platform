@@ -24,7 +24,7 @@ export async function acceptBelowFullHd(database: PipelineDatabase, config: Pipe
     // As the worker does after a verification: with cleanup on, a fully verified recording
     // becomes cleanup-eligible.
     const backedUp = (recordingId: string, remoteId: string) => {
-        if (config.cleanupEnabled && database.get(recordingId)?.state === "upload_verified" && !database.getComparisonTrial()) {
+        if (config.cleanupEnabled && database.get(recordingId)?.state === "upload_verified") {
             database.transition(recordingId, "upload_verified", "cleanup_eligible",
                 `all required parts verified online (${remoteId} accepted below Full-HD)`, now);
         }

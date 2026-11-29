@@ -3,11 +3,11 @@
     "type": "module",
     "version": "1.0.0",
     "description": "Get and update auth tokens used by video microservices",
-    "main": "main.ts",
+    "main": "dist/main.js",
     "scripts": {
-        "build": "rm -rf dist && tsc",
-        "start": "npm run build && systemctl --user start video-auth",
-        "restart": "npm run build && systemctl --user restart video-auth",
+        "build": "tsc",
+        "start": "systemctl --user start video-auth",
+        "restart": "systemctl --user restart video-auth",
         "stop": "systemctl --user stop video-auth",
         "logs": "journalctl --user -u video-auth -f",
         "test": "npm run build && node --test test/*.test.mjs"
@@ -16,9 +16,8 @@
     "author": "visardomi4@gmail.com",
     "license": "MIT",
     "devDependencies": {
-        "@types/node": "20.8.10",
-        "ts-node": "^10.9.2",
-        "typescript": "5.2.2"
+        "@types/node": "^22.19.0",
+        "typescript": "^5.9.3"
     },
     "dependencies": {
         "dotenv": "^17.2.2",

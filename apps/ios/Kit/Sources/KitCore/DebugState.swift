@@ -22,6 +22,7 @@ public final class DebugState {
     }
 
     public func write(to directory: URL) {
+        #if DEBUG || targetEnvironment(simulator)
         let value = snapshot()
         guard JSONSerialization.isValidJSONObject(value),
               let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else {
@@ -29,5 +30,6 @@ public final class DebugState {
             return
         }
         try? DurableFile.write(data, to: directory.appendingPathComponent("debug-state.json"))
+        #endif
     }
 }

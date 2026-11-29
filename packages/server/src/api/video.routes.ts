@@ -1,30 +1,34 @@
 import { Router, type Request, type Response } from "express";
-import fs from "fs";
+import { promises as fs } from "node:fs";
 import path from "path";
 import os from "os";
+import { promisify } from "node:util";
 import zlib from "zlib";
 import { libraryIndex } from "../services/video/library-index.js";
 import * as moveService from "../services/video/move.service.js";
 import * as editService from "../services/video/edit.service.js";
 import { withRecordingMutation } from "../services/video/recordingMutations.js";
-import * as playlistAuthority from "../services/hls/playlistAuthority.js";
 import * as utils from "../core/utils.js";
 import { defaultProvider, getProviderPaths } from "../core/config.js";
 import logger from "../core/logger.js";
 import { DESTINATIONS, API } from "../core/constants.js";
 import * as types from "../core/types.js";
 
+const gzipAsync = promisify(zlib.gzip);
+let cachedCert: Buffer | null = null;
 const router = Router();
 
-router.get("/cert", (_req, res) => {
+router.get("/cert", async (_req, res) => {
     try {
-        const certPath = path.join(os.homedir(), ".local/share/mkcert", "rootCA.pem");
-        const certFile = fs.readFileSync(certPath);
+        if (!cachedCert) {
+            const certPath = path.join(os.homedir(), ".local/share/mkcert", "rootCA.pem");
+            cachedCert = await fs.readFile(certPath);
+        }
         res.set({
             "Content-Disposition": 'attachment; filename="rootCA.pem"',
             "Content-Type": "application/x-x509-ca-cert",
         });
-        res.send(certFile);
+        res.send(cachedCert);
     } catch (error: any) {
         logger.error("Failed to read rootCA.pem", { message: error.message });
         res.status(500).json({ error: "Certificate not found on server" });
@@ -35,11 +39,12 @@ function knownProvider(provider: string): boolean {
     try { getProviderPaths(provider); return true; } catch { return false; }
 }
 
-function sendJSON(req: Request, res: Response, json: Buffer, gzip?: Buffer): void {
+async function sendJSON(req: Request, res: Response, json: Buffer, gzip?: Buffer): Promise<void> {
     res.set({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache", Vary: "Accept-Encoding" });
     if (/\bgzip\b/.test(req.get("Accept-Encoding") ?? "") && json.length > 1024) {
+        const payload = gzip ?? await gzipAsync(json);
         res.set("Content-Encoding", "gzip");
-        res.end(gzip ?? zlib.gzipSync(json));
+        res.end(payload);
     } else {
         res.end(json);
     }
@@ -54,12 +59,12 @@ router.get("/videos", async (req, res) => {
     try {
         const index = libraryIndex(provider);
         const after = req.query.after as string | undefined;
-        if (after) return sendJSON(req, res, Buffer.from(JSON.stringify(await index.videos(after))));
+        if (after) return void await sendJSON(req, res, Buffer.from(JSON.stringify(await index.videos(after))));
         const encoded = await index.encodedList();
         const etag = `W/"${index.epoch}-${encoded.revision}"`;
         res.set("ETag", etag);
         if (req.get("If-None-Match") === etag) return res.status(304).end();
-        sendJSON(req, res, encoded.json, encoded.gzip);
+        await sendJSON(req, res, encoded.json, encoded.gzip);
     } catch (error: any) {
         logger.error("Failed to retrieve videos", { error });
         res.status(500).json({ error: "Failed to retrieve videos" });
@@ -81,14 +86,14 @@ router.get("/videos/changes", async (req, res) => {
         await index.start();
         if (index.needsFullSnapshot(safeSince, epoch)) {
             const encoded = await index.encodedFullChanges();
-            sendJSON(req, res, encoded.json, encoded.gzip);
+            await sendJSON(req, res, encoded.json, encoded.gzip);
             return;
         }
         let closed = false;
         req.on("close", () => { closed = true; });
         const changes = await index.changes(safeSince, epoch, wait);
         if (closed) return;
-        sendJSON(req, res, Buffer.from(JSON.stringify(changes)));
+        await sendJSON(req, res, Buffer.from(JSON.stringify(changes)));
     } catch (error: any) {
         logger.error("Failed to retrieve video changes", { error });
         res.status(500).json({ error: "Failed to retrieve video changes" });
@@ -122,56 +127,6 @@ router.post("/edit", async (req, res) => {
             return res.status(409).json({ success: false, error: error.message });
         }
         logger.error(`[api/edit] failed: filename=${filename} provider=${targetProvider}`, { message: error.message });
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-router.post("/videos/:filename/repair-playlist", async (req, res) => {
-    const { filename } = req.params as { filename: string };
-    const provider = (req.query.provider as string) || defaultProvider();
-
-    try {
-        const ref = await utils.resolveVideo(filename, provider);
-        logger.info(`[api/repair-playlist] request: filename=${filename} provider=${provider} path=${ref.dirPath}`);
-        const result = await playlistAuthority.repairPlaylistDurations(ref.dirPath);
-        res.json({ success: true, result });
-    } catch (error: any) {
-        if (error.name === "FileNotFoundError") {
-            return res.status(404).json({ success: false, error: error.message });
-        }
-        logger.error(`[api/repair-playlist] failed: filename=${filename} provider=${provider}`, { message: error.message });
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-router.post("/videos/repair-playlists", async (req, res) => {
-    const provider = (req.query.provider as string) || defaultProvider();
-    const scope = (req.query.scope as string) || "all";
-
-    try {
-        const paths = getProviderPaths(provider);
-        const activeDownloadFolders = new Set([
-            path.join(paths.downloaded, ".active"),
-            path.join(paths.downloaded, ".pending"),
-        ]);
-        const roots = [
-            ...(scope === "all" || scope === "downloads" ? [{ scope: "downloads", path: paths.downloaded }] : []),
-            ...(scope === "all" || scope === "edited" ? [{ scope: "edited", path: paths.edited }] : []),
-        ];
-
-        if (roots.length === 0) {
-            return res.status(400).json({ success: false, error: "scope must be all, downloads, or edited" });
-        }
-
-        logger.info("[api/repair-playlists] request", { provider, scope, roots: roots.map((root) => root.path) });
-        const results = [];
-        for (const root of roots) {
-            const skipFolders = root.scope === "downloads" ? activeDownloadFolders : new Set<string>();
-            results.push({ scope: root.scope, result: await playlistAuthority.repairPlaylistDurationsUnder(root.path, skipFolders) });
-        }
-        res.json({ success: true, provider, scope, results });
-    } catch (error: any) {
-        logger.error("[api/repair-playlists] failed", { provider, scope, message: error.message });
         res.status(500).json({ success: false, error: error.message });
     }
 });

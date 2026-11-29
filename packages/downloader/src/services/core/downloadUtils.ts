@@ -2,7 +2,7 @@ import * as path from "path";
 import { providerFolder } from "shared";
 import { FileSystemManager } from "../../common/fileSystemManager.js";
 import logger from "../../common/logger.js";
-import { formatTimestampForPath } from "../../common/pathTimestamp.js";
+import { formatTimestampForPath } from "sdk";
 
 // URL resolution and request signals are shared with the site plug-ins.
 export { requestSignal, resolveSegmentUrl } from "sdk";

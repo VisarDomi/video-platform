@@ -597,10 +597,10 @@ try {
     console.log('\n' + text);
     exitCode = summary.ok ? 0 : 1;
     if (exitCode === 0 && process.env.E2E_KEEP !== '1') {
-        // Keep the reports, the checker output and the log; drop media and recordings.
-        for (const dir of [dirs.media, dirs.downloads, dirs.sim, dirs.home]) rmSync(dir, { recursive: true, force: true });
+        rmSync(runDir, { recursive: true, force: true });
+    } else {
+        say(`reports in ${runDir}`);
     }
-    say(`reports in ${runDir}`);
 } catch (error) {
     console.error(`[e2e] ${error?.stack ?? error}`);
     if (child && child.exitCode === null) child.kill('SIGKILL');

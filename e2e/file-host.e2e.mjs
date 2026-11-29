@@ -309,7 +309,7 @@ try {
     console.log('\n' + text);
     exitCode = failures.length ? 1 : 0;
     if (exitCode === 0 && process.env.E2E_KEEP !== '1') {
-        for (const dir of [dirs.media, dirs.library, dirs.sim, dirs.home, dirs.tls]) rmSync(dir, { recursive: true, force: true });
+        rmSync(runDir, { recursive: true, force: true });
     }
 } catch (error) {
     console.error(`[e2e] ${error?.stack ?? error}`);

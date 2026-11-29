@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Router } from "express";
 import { MP4Library } from "../services/video/mp4Library.js";
 import { MP4RenameError } from "../services/video/mp4Identity.js";
@@ -44,7 +45,7 @@ export function createFileHostLibraryRoutes(id: string, label: string, library: 
         const file = await library.fileById(req.params.id);
         if (!file) { res.status(404).end(); return; }
         res.type(originalVideoContentType(file)).set("Cache-Control", "private, no-cache");
-        res.sendFile(file, { dotfiles: "deny", acceptRanges: true, cacheControl: false }, error => {
+        res.sendFile(path.basename(file), { root: path.dirname(file), dotfiles: "deny", acceptRanges: true, cacheControl: false }, error => {
             if (!error || req.aborted || res.destroyed) return;
             if (res.headersSent) { res.destroy(); return; }
             for (const [name, value] of Object.entries((error as { headers?: Record<string, string> }).headers ?? {})) res.set(name, value);
@@ -57,7 +58,7 @@ export function createFileHostLibraryRoutes(id: string, label: string, library: 
         // sendFile streams bytes with HEAD, ETag, If-Range and single byte-range support.
         // Never read a multi-gigabyte MP4 into Node memory or remux it for playback.
         res.type(originalVideoContentType(file)).set("Cache-Control", "private, no-cache");
-        res.sendFile(file, { dotfiles: "deny", acceptRanges: true, cacheControl: false }, error => {
+        res.sendFile(path.basename(file), { root: path.dirname(file), dotfiles: "deny", acceptRanges: true, cacheControl: false }, error => {
             if (!error || req.aborted || res.destroyed) return;
             if (res.headersSent) { res.destroy(); return; }
             for (const [name, value] of Object.entries((error as { headers?: Record<string, string> }).headers ?? {})) res.set(name, value);

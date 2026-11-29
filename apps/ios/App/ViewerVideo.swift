@@ -317,8 +317,7 @@ final class CheckpointWriter: @unchecked Sendable {
             return pending
         })?.raw, JSONSerialization.isValidJSONObject(raw) else { return }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try JSONSerialization.data(withJSONObject: raw).write(to: ViewerCheckpoint.url(directory), options: .atomic)
+            try DurableFile.write(JSONSerialization.data(withJSONObject: raw), to: ViewerCheckpoint.url(directory))
         } catch { print("Viewer checkpoint:", error) }
     }
 }

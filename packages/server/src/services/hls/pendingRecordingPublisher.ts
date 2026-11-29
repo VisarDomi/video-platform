@@ -1,14 +1,6 @@
-import { constants, promises as fs } from "node:fs";
+import { promises as fs } from "node:fs";
 import path from "node:path";
-
-async function syncDirectory(directoryPath: string): Promise<void> {
-    const directory = await fs.open(directoryPath, constants.O_RDONLY);
-    try {
-        await directory.sync();
-    } finally {
-        await directory.close();
-    }
-}
+import { syncDirectory } from "sdk";
 
 export function pendingRoot(finalizedRoot: string): string {
     return path.join(finalizedRoot, ".pending");

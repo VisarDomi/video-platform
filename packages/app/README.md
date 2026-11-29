@@ -7,10 +7,7 @@ build (`packages/app/build`), so `npm run build:app` needs no restart. The iPhon
 native (a deployment's own, under `private/`); a change here does not reach them. Rules and their reasons are in `decisions.md`.
 
 Local adapters (`providers/local.ts`) use the PC's HLS, save/cut/return and download-list
-APIs. The provider types still allow `kind: 'online'` adapters (listing pages, login,
-playback sources, live actions), but none are left; the list, viewer and catalog keep that
-path for a future one. The overlay shows the PC editing controls (save/cut, return, markers)
-for local videos.
+APIs. The overlay shows the PC editing controls (save/cut, return, markers) for local videos.
 
 List sizes are estimates from duration at 2.3 Mbps. An unknown duration shows `--:--` and
 `-- MiB`.

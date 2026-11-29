@@ -17,7 +17,7 @@ import { CampaignWorker } from "../dist/campaign/campaignWorker.js";
 import { AccountSlot } from "../dist/campaign/accountSlot.js";
 import { TargetCatalogResolver } from "../dist/provenance/targetResolver.js";
 import { inspectFinalizedRecording } from "../dist/discovery/inspectRecording.js";
-import { HumanActionRequiredError } from "../dist/upload/browserUpload.js";
+import { HumanActionRequiredError } from "sdk";
 
 const GB = 1_000_000_000;
 const NOW = new Date("2026-11-24T10:00:00Z");
@@ -68,7 +68,7 @@ async function fixture(t, { ready = [], local = [], unadmitted = [], uplink = tr
     authority.close();
     database.configureCampaign("all", 25 * GB);
     database.setCampaignState("running", NOW);
-    const config = { ...pipelineConfig, comparisonTrialOnly: false, automaticShortsEnabled: false, networkUploadsEnabled: true,
+    const config = { ...pipelineConfig, automaticShortsEnabled: false, networkUploadsEnabled: true,
         finalizationDatabasePath: path.join(root, "finalization.sqlite"), stagingRoot: root, artifactsRoot: root,
         discoveryRoots: [{ provider: "live-a", sourceKind: "edited", path: edited }],
         uplink: uplink ? { id: "office", dailyBytes: 50 * GB, network: { gateway: "x" }, carrier: { path: "/c", capacityBytes, remoteMount: "/c" },

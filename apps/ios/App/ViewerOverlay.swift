@@ -41,6 +41,9 @@ final class ViewerOverlay: UIView {
     private(set) var video: ViewerVideo?
     private var timeline = TimelineSnapshot()
     private var segments: [Double] = []
+    private var renderedMarkersDuration: Double = -1
+    private var renderedMarkersWidth: CGFloat = -1
+    private var renderedSegments: [Double] = []
     private var muted = true
     private var uiVisible = true
     private var interactive = true
@@ -130,9 +133,10 @@ final class ViewerOverlay: UIView {
     }
 
     func setTimeline(_ timeline: TimelineSnapshot) {
+        let liveChanged = timeline.isLive != self.timeline.isLive
         self.timeline = timeline
         renderTimeline()
-        renderButtons()
+        if liveChanged { renderButtons() }
     }
 
     func setMuted(_ muted: Bool) {
@@ -284,9 +288,19 @@ final class ViewerOverlay: UIView {
         let duration = effectiveDuration()
         let fraction = duration > 0 ? timeline.currentTime / duration : 0
         time.text = "\(Self.format(timeline.currentTime)) / \(Self.format(duration))"
+        let segmentWasHidden = segmentName.isHidden
+        let segmentChanged = segmentName.text != timeline.currentSegmentName
         segmentName.text = timeline.currentSegmentName
         segmentName.isHidden = video?.liveStream == true || timeline.currentSegmentName == nil
         fill.frame = CGRect(x: 0, y: 0, width: progress.bounds.width * max(0, min(1, fraction)), height: progress.bounds.height)
+        let markersNeedUpdate = duration != renderedMarkersDuration || progress.bounds.width != renderedMarkersWidth || segments != renderedSegments
+        guard markersNeedUpdate else {
+            if segmentWasHidden != segmentName.isHidden || (segmentChanged && !segmentName.isHidden) { setNeedsLayout() }
+            return
+        }
+        renderedMarkersDuration = duration
+        renderedMarkersWidth = progress.bounds.width
+        renderedSegments = segments
         markerLayer.subviews.forEach { $0.removeFromSuperview() }
         segmentText.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard duration > 0 else { setNeedsLayout(); return }

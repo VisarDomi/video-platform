@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { Router, json, type Request } from "express";
-import type { SiteAccount, SiteAuth } from "sdk";
+import { syncDirectory, type SiteAccount, type SiteAuth } from "sdk";
 import { authAccountsPath } from "shared";
 import { SHARED_STATE_PATH } from "../../core/config.js";
 
@@ -26,7 +26,7 @@ export interface PhoneSessionDependencies {
     available(): boolean;
     login(requestId?:string): Promise<{ cookies: unknown[] }>;
     retained?(requestId: string): {cookies: unknown[]} | null;
-    retain?(requestId: string, result: {cookies: unknown[]}): void;
+    retain?(requestId: string, result: {cookies: unknown[]}): void | Promise<void>;
     acknowledge?(requestId: string): void | Promise<void>;
 }
 
@@ -57,12 +57,26 @@ export function phoneSessionDependencies(site: PhoneSite, auth: Required<Pick<Si
         available: () => existsSync(accounts),
         retained: id => { const value=held(); return value?.id===id ? value.result : null; },
         retain: (id,result) => {
-            writeFileSync(receipt+".tmp", JSON.stringify({id,time:Date.now(),result}), {mode:0o600});
-            renameSync(receipt+".tmp",receipt);
+            const directory = path.dirname(receipt);
+            mkdirSync(directory, { recursive: true, mode: 0o700 });
+            const temp = `${receipt}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+            const fd = openSync(temp, "wx", 0o600);
+            try {
+                writeFileSync(fd, JSON.stringify({ id, time: Date.now(), result }), "utf8");
+                fsyncSync(fd);
+            } finally {
+                closeSync(fd);
+            }
+            renameSync(temp, receipt);
+            const dirFd = openSync(directory, "r");
+            try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
         },
         acknowledge: async id => {
             await auth.acknowledgeDevice?.(id);
-            if(held()?.id===id)unlinkSync(receipt);
+            if(held()?.id===id) {
+                await unlink(receipt).catch((error: any) => { if (error?.code !== "ENOENT") throw error; });
+                await syncDirectory(path.dirname(receipt));
+            }
         },
         login: async requestId => {
             // One persistent owner lives with this existing server. Do not create
@@ -102,7 +116,7 @@ export function createPhoneSessionRoutes(site: PhoneSite, dependencies: PhoneSes
         if (running && (!id || running.id!==id)) return void response.status(409).json({ error: `A ${site.label} login is already running` });
         const task = running?.result ?? (async () => {
             const result = await dependencies.login(id);
-            if (id) dependencies.retain?.(id,result);
+            if (id) await dependencies.retain?.(id,result);
             return result;
         })();
         running ??= {id,result:task};

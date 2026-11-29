@@ -25,8 +25,6 @@ export interface PipelineConfig {
     readonly cleanupEnabled: boolean;
     readonly networkUploadsEnabled: boolean;
     readonly automaticShortsEnabled?: boolean;
-    readonly comparisonTrialOnly?: boolean;
-    readonly comparisonSelectionFile?: string;
     // The sites file's "uplink" section: a second network uploads leave from, reached by a
     // carrier drive. Absent (null or undefined): only home uploads, nothing converts ahead.
     readonly uplink?: UplinkSetting | null;
@@ -114,8 +112,6 @@ export const pipelineConfig: PipelineConfig = {
     uploadTimeZone: process.env.VIDEO_PIPELINE_UPLOAD_TIMEZONE ?? "Europe/Tirane",
     cleanupEnabled: process.env.VIDEO_PIPELINE_CLEANUP === "1",
     automaticShortsEnabled: true,
-    comparisonTrialOnly: false,
-    comparisonSelectionFile: process.env.VIDEO_PIPELINE_SELECTION_FILE ?? path.join(dataRoot, "pipeline", "test-videos.txt"),
     networkUploadsEnabled: process.env.VIDEO_PIPELINE_NETWORK_UPLOADS === "1",
 };
 

@@ -22,14 +22,12 @@ export async function guardUploadIdentity(
     const identity = database.getUploadIdentity(recording.id);
     if (!identity) return { kind: "proceed" };
     if (identity.verified) {
-        if (!config.cleanupEnabled || database.getComparisonTrial()) {
+        if (!config.cleanupEnabled) {
             return { kind: "verified_retained", remoteId: identity.remoteId, remoteUrl: identity.remoteUrl };
         }
         // Verified online: nothing left to do but clean the staging artifact.
-        if (config.cleanupEnabled && !database.getComparisonTrial()) {
-            if(config.stagingRoot) await cleanupAcceptedConversions(database,{...config,stagingRoot:config.stagingRoot});
-        }
-        if (!database.getComparisonTrial() && database.listQueuedProductionArtifacts(recording.id).length === 0) {
+        if (config.stagingRoot) await cleanupAcceptedConversions(database, { ...config, stagingRoot: config.stagingRoot });
+        if (database.listQueuedProductionArtifacts(recording.id).length === 0) {
             database.transitionToCleanupEligible(
                 recording.id,
                 `already verified online (${identity.remoteId}); no further processing`,

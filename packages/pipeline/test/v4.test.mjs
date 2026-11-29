@@ -7,7 +7,7 @@ import { PipelineDatabase } from "../dist/db/pipelineDatabase.js";
 import { pipelineConfig } from "../dist/config.js";
 import { reconcileDueUploads } from "../dist/commands/reconcileUploads.js";
 import { productionOutputDimensions } from "../dist/stages/resolutionPolicy.js";
-import { HumanActionRequiredError } from "../dist/upload/browserUpload.js";
+import { HumanActionRequiredError } from "sdk";
 import { CURRENT_PRODUCTION_VERSION } from "../dist/domain/productionVersion.js";
 
 const now = new Date("2026-10-01T00:00:00Z");
@@ -16,7 +16,7 @@ async function fixture(t, remoteId) {
     const root = await mkdtemp(path.join(os.tmpdir(), "pipeline-v4-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     const config = { ...pipelineConfig, databasePath: path.join(root, "pipeline.sqlite"),
-        networkUploadsEnabled: true, cleanupEnabled: false, comparisonTrialOnly: false };
+        networkUploadsEnabled: true, cleanupEnabled: false };
     const db = new PipelineDatabase(config.databasePath);
     t.after(() => db.close());
     const r = db.discover({ provider: "live-c", sourceKind: "edited", sourcePath: path.join(root, "2026-09-11 120000 example"),

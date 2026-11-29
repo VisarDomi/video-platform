@@ -1,5 +1,5 @@
 import path from "node:path";
-import { access, statfs, unlink } from "node:fs/promises";
+import { statfs, unlink } from "node:fs/promises";
 import type { AccountSlot } from "./accountSlot.js";
 
 import { sourcesOf, type PipelineConfig } from "../config.js";
@@ -14,7 +14,7 @@ import { captureKeyFromFolderName, selectOldestFinalizedEditedCandidate } from "
 import { sweepMissingRecordings } from "../commands/sweep.js";
 import { REQUEST_OVERHEAD_RESERVATION_BYTES } from "../commands/uploadOne.js";
 import { verifyCurrentServerAuthority } from "../discovery/verifyCurrentAuthority.js";
-import { HumanActionRequiredError } from "../upload/browserUpload.js";
+import { HumanActionRequiredError } from "sdk";
 import { MetadataRejectedError, ProviderSessionLostError } from "../upload/providerWarnings.js";
 import { RESOLUTION_POLICY_VERSION, resolutionPolicyReason } from "../stages/resolutionPolicy.js";
 import { cancelInvalidShortBatch, maintainAutomaticShorts } from "./shorts.js";
@@ -26,7 +26,6 @@ const PRE_TRANSFER_RETRY_MILLISECONDS = 15 * 60_000;
 
 export type CampaignStepResult =
     | { readonly disposition: "shorts_waiting" | "shorts_joined"; readonly registered: number; readonly joined: readonly string[] }
-    | { readonly disposition: "comparison_finished" | "comparison_verification_wait" | "comparison_attention_required"; readonly reason?: string }
     | { readonly disposition: "paused" | "idle"; readonly reviewRequired: number; readonly uploads?: string }
     | ({ readonly disposition: "full_ahead"; readonly reviewRequired: number; readonly uploads: string } & AheadRoom)
     | { readonly disposition: "trial_finished"; readonly reviewRequired: number; readonly trial: ReturnType<PipelineDatabase["getCampaignTrialProgress"]> }
@@ -112,7 +111,6 @@ export class CampaignWorker {
         // Local work from an older policy (unrotated, or with dropped segments)
         // is never uploaded: convert the recording again under the current one.
         const reason = resolutionPolicyReason("local work predates this policy; converting again");
-        if (this.database.getComparisonTrial()) throw new Error("Comparison artifact policy changed; retain evidence and prepare a new version instead of deleting it");
         const reset = this.database.resetLocalWorkForResolutionPolicy(recording.id, reason, now);
         await Promise.all(reset.obsoletePaths.map((obsoletePath) => unlink(obsoletePath).catch(() => undefined)));
         return {
@@ -123,9 +121,6 @@ export class CampaignWorker {
     }
 
     private async admit(candidate: RecordingInput, now: Date): Promise<CampaignStepResult> {
-        if (this.database.getComparisonTrial() && !this.database.comparisonAllows(candidate)) {
-            return { disposition: "idle", reviewRequired: 0 };
-        }
         // Resolved first: a resolution that fails (a server older than this pipeline)
         // leaves nothing half-admitted, and a later step admits the recording.
         const resolution = await this.resolver.resolve(candidate, now);
@@ -184,7 +179,7 @@ export class CampaignWorker {
 
     // One prepared recording's upload: the last checks, the allowance, the upload and what
     // its outcome means for the campaign.
-    private async uploadPrepared(uploadReady: Recording, control: CampaignControl, comparison: unknown, now: Date): Promise<CampaignStepResult> {
+    private async uploadPrepared(uploadReady: Recording, control: CampaignControl, now: Date): Promise<CampaignStepResult> {
         this.database.enrollCampaignTrial(uploadReady, now);
         try {
             await verifyCurrentServerAuthority(uploadReady, this.config, this.database);
@@ -194,7 +189,6 @@ export class CampaignWorker {
             if (await cancelInvalidShortBatch(this.database, this.config, uploadReady.id, String(error), now)) {
                 return { disposition: "stage_completed", recordingId: uploadReady.id, state: "short_cancelled" };
             }
-            if (comparison) this.database.setCampaignState("paused", now);
             return {
                 disposition: "attention_required",
                 recordingId: uploadReady.id,
@@ -203,7 +197,6 @@ export class CampaignWorker {
         }
         const provenance = this.database.getProvenance(uploadReady.id);
         if (!allowsUpload(provenance)) {
-            if (comparison) this.database.setCampaignState("paused", now);
             return {
                 disposition: "attention_required",
                 recordingId: uploadReady.id,
@@ -212,7 +205,6 @@ export class CampaignWorker {
         }
         const artifact = this.database.getArtifact(uploadReady.id);
         if (!artifact) {
-            if (comparison) this.database.setCampaignState("paused", now);
             return { disposition: "attention_required", recordingId: uploadReady.id, reason: "artifact_missing" };
         }
         if (!this.database.canReserve(
@@ -304,7 +296,6 @@ export class CampaignWorker {
                 return { disposition: "upload_completed", recordingId: uploadReady.id,
                     result: { state: "upload_uncertain", reason: "Awaiting acceptance reconciliation; no re-upload" } };
             }
-            if (comparison) this.database.setCampaignState("paused", now);
             throw error;
         }
     }
@@ -336,7 +327,7 @@ export class CampaignWorker {
         const release = this.options.slot ? this.options.slot.tryTake("home-upload") : () => undefined;
         if (!release) return `account busy (${this.options.slot?.heldBy})`;
         try {
-            const result = await this.uploadPrepared(uploadReady, control, null, now);
+            const result = await this.uploadPrepared(uploadReady, control, now);
             if (result.disposition === "upload_quota_wait") return "waiting for home's allowance";
             if (result.disposition === "awaiting_upload_activation") return "network uploads off";
             return result;
@@ -427,11 +418,10 @@ export class CampaignWorker {
             if (swept.length > 0) console.log(JSON.stringify({ event: "campaign-sweep", swept }));
         }
         let control = this.database.getCampaignControl();
-        const comparison = this.database.getComparisonTrial();
         const reviewRequired = this.database.reviewRequiredCount();
-        // With a second uplink (and no trial or comparison run), conversion never waits for
+        // With a second uplink (and no bounded trial), conversion never waits for
         // uploads: a cooldown or an attention hold holds uploads only.
-        const ahead = Boolean(this.config.uplink) && !comparison && !this.config.comparisonTrialOnly && control.trialPerProvider === null;
+        const ahead = Boolean(this.config.uplink) && control.trialPerProvider === null;
         if (control.state === "paused") {
             if (control.resumeAt && now.getTime() >= Date.parse(control.resumeAt)) {
                 control = this.database.resumeFromCooldown(now);
@@ -444,40 +434,19 @@ export class CampaignWorker {
                 ? control.attentionReason ?? `cooldown until ${control.resumeAt}` : this.options.uploadHold ?? null;
             return await this.stepAhead(control, reviewRequired, hold, now);
         }
-        // A trial or a comparison runs one stage at a time, in the upload lane alone.
+        // Without convert-ahead, work runs one stage at a time in the upload lane alone.
         if (this.options.lane && this.options.lane !== "upload") return { disposition: "idle", reviewRequired };
 
-        if (this.config.comparisonTrialOnly && !comparison) {
-            this.database.setCampaignState("paused", now);
-            return { disposition: "comparison_attention_required", reason: "Prepare and select the comparison trial first" };
-        }
-        if (comparison && (comparison.selection.length === 0 || comparison.completedAt)) {
-            return { disposition: "comparison_finished", reason: "Waiting for additions to the selected queue; no library discovery" };
-        }
-        if (comparison && comparison.selection.some((source) => {
-            const recording = this.database.getBySourcePath(source.sourcePath);
-            return recording && ["failed", "blocked", "provenance_review_required"].includes(recording.state);
-        })) {
-            this.database.setCampaignState("paused", now);
-            return { disposition: "comparison_attention_required", reason: "A selected recording failed or requires review" };
-        }
-        const allows = (recording: Recording) => comparison ? this.database.comparisonAllows(recording)
-            : this.database.campaignTrialAllows(recording.provider, recording.id);
-        if (this.config.automaticShortsEnabled && !comparison && control.trialPerProvider === null) {
+        const allows = (recording: Recording) => this.database.campaignTrialAllows(recording.provider, recording.id);
+        if (this.config.automaticShortsEnabled && control.trialPerProvider === null) {
             const shorts = await maintainAutomaticShorts(this.database, this.config, this.resolver, now);
             if (shorts.joined.length || shorts.registered) return {
                 disposition: shorts.joined.length ? "shorts_joined" : "shorts_waiting", ...shorts,
             };
         }
-        const order = (recordings: readonly Recording[], provider: string) => {
-            const candidates = ordered(recordings.filter(recording => !this.database.localSourceIsAbsent(recording.id)), provider);
-            return comparison ? candidates.filter(allows).sort((a, b) =>
-                comparison.selection.findIndex((r) => r.sourcePath === a.sourcePath)
-                - comparison.selection.findIndex((r) => r.sourcePath === b.sourcePath)) : candidates;
-        };
-        const selectCandidate = async () => comparison
-            ? comparison.selection.find((source) => !this.database.getBySourcePath(source.sourcePath)) ?? null
-            : selectOldestFinalizedEditedCandidate({
+        const order = (recordings: readonly Recording[], provider: string) =>
+            ordered(recordings.filter(recording => !this.database.localSourceIsAbsent(recording.id)), provider);
+        const selectCandidate = async () => selectOldestFinalizedEditedCandidate({
             finalizationDatabasePath: this.config.finalizationDatabasePath,
             roots: this.config.discoveryRoots,
             providerFilter: control.providerFilter,
@@ -500,7 +469,7 @@ export class CampaignWorker {
             }
             trialNextId = first?.id;
         }
-        if (this.config.automaticShortsEnabled && !comparison && control.trialPerProvider === null) {
+        if (this.config.automaticShortsEnabled && control.trialPerProvider === null) {
             // Joining prepares future work in advance. Choose globally across
             // local stages, upload-ready work and unadmitted sources so those
             // batches cannot jump ahead of an older recording or its upload.
@@ -529,18 +498,11 @@ export class CampaignWorker {
                 if (await cancelInvalidShortBatch(this.database, this.config, local[0].id, String(error), now)) {
                     return { disposition: "stage_completed", recordingId: local[0].id, state: "short_cancelled" };
                 }
-                if (comparison) this.database.setCampaignState("paused", now);
                 return {
                     disposition: "attention_required",
                     recordingId: local[0].id,
                     reason: error instanceof Error ? error.message : String(error),
                 };
-            }
-            // Authority checks above yield to the file watcher. Recheck before
-            // the synchronous stage claim so a just-cancelled pending entry
-            // cannot slip into a conversion from this step's stale snapshot.
-            if (comparison && !this.database.comparisonAllows(local[0])) {
-                return { disposition: "idle", reviewRequired };
             }
             let result;
             try {
@@ -552,9 +514,6 @@ export class CampaignWorker {
             }
             if (!deferred) {
                 if (!result) throw new Error(`Could not claim campaign recording ${local[0].id}`);
-                if (comparison && ["failed", "blocked", "provenance_review_required"].includes(result.state)) {
-                    this.database.setCampaignState("paused", now);
-                }
                 return { disposition: "stage_completed", recordingId: result.id, state: result.state };
             }
         }
@@ -564,32 +523,12 @@ export class CampaignWorker {
         const uploadReady = order(this.database.list("metadata_ready")
             .filter((recording) => (!trialNextId || recording.id === trialNextId || (deferred !== undefined && control.trialPerProvider === null))
                 && allows(recording) && this.database.canAttemptUpload(recording.id, now)), control.providerFilter)[0];
-        if (uploadReady) return await this.uploadPrepared(uploadReady, control, comparison, now);
+        if (uploadReady) return await this.uploadPrepared(uploadReady, control, now);
         // Nothing to upload meanwhile: the wait is this step's outcome (no new admissions).
         if (deferred) return deferred;
 
         const candidate = await selectCandidate();
         if (!candidate) {
-            if (comparison) {
-                const selected = comparison.selection.map((source) => this.database.getBySourcePath(source.sourcePath));
-                if (selected.some((recording) => !recording || !allows(recording)
-                    || ["failed", "blocked", "provenance_review_required"].includes(recording.state))) {
-                    this.database.setCampaignState("paused", now);
-                    return { disposition: "comparison_attention_required", reason: "Selected recording failed, changed, or requires review; no replacement will be admitted" };
-                }
-                if (selected.some((recording) => recording?.state !== "upload_verified")) {
-                    return { disposition: "comparison_verification_wait" };
-                }
-                for (const recording of selected) {
-                    const artifact = this.database.getArtifact(recording!.id);
-                    if (!artifact || !await access(artifact.path).then(() => true, () => false)) {
-                        this.database.setCampaignState("paused", now);
-                        return { disposition: "comparison_attention_required", reason: "Comparison artifact is missing; trial cannot be considered complete" };
-                    }
-                }
-                this.database.finishComparisonTrial(comparison.selection.length, now);
-                return { disposition: "comparison_finished" };
-            }
             if (control.trialPerProvider !== null) {
                 const trial = this.database.getCampaignTrialProgress(sourcesOf(this.config));
                 const pending = trial.flatMap((provider) => provider.recordings);

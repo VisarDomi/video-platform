@@ -16,7 +16,6 @@ export const ALL_VIDEO_PATHS_TYPES = {
 
 export const FILE_NAMES = {
     PACKAGE_JSON: "package.json",
-    LIVE_STATUS: "live-status.json",
     HLS_PLAYLIST: "playlist.m3u8",
     INDEX_HTML: "index.html",
 } as const;

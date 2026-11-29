@@ -22,7 +22,6 @@ function getHttpsConfig() {
 
 export default defineConfig(() => ({
 	clearScreen: false,
-	resolve: { alias: { '@providers': path.resolve(import.meta.dirname, 'src/providers/local-registry.ts') } },
 	build: { outDir: 'build' },
 	server: {
 		host: '0.0.0.0',

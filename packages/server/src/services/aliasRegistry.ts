@@ -1,12 +1,13 @@
 import { promises as fs } from "fs";
 import * as path from "path";
 import type { AliasBook, Catalog } from "sdk";
-import { createLogger } from "shared";
+import { taggedLogger } from "shared";
+import serverLogger from "../core/logger.js";
 import { acquireLock } from "./fileLock.js";
 import { mutateTextFile, writeFileAtomic } from "../core/durableFile.js";
 import { renameListedTargets } from "./listRenames.js";
 
-const logger = createLogger("AliasRegistry");
+const logger = taggedLogger(serverLogger, "AliasRegistry");
 
 interface AliasEntry {
     current: string;
@@ -35,6 +36,8 @@ export class AliasRegistry implements AliasBook {
     private readonly filePath: string;
     private readonly lockPath: string;
     private state: Map<string, AliasEntry> = new Map();
+    private reverseCache: Record<string, string> | null = null;
+    private loadedFromDisk = false;
 
     constructor(aliasesFilePath: string) {
         this.filePath = aliasesFilePath;
@@ -44,6 +47,8 @@ export class AliasRegistry implements AliasBook {
     async load(): Promise<void> {
         const raw = await this.readDisk();
         this.state = raw;
+        this.reverseCache = null;
+        this.loadedFromDisk = raw.size > 0;
         logger.debug(`Loaded ${this.state.size} aliases from disk`);
     }
 
@@ -58,7 +63,8 @@ export class AliasRegistry implements AliasBook {
     }
 
     idForName(name: string): string | undefined {
-        return this.getReverse()[name];
+        const reverse = this.cachedReverse();
+        return Object.prototype.hasOwnProperty.call(reverse, name) ? reverse[name] : undefined;
     }
 
     // One lookup, not a copy of the registry: a list request asks once per listed target.
@@ -88,14 +94,21 @@ export class AliasRegistry implements AliasBook {
     }
 
     getReverse(): Record<string, string> {
-        const reverse: Record<string, string> = {};
-        for (const [id, entry] of this.state) {
-            reverse[entry.current] = id;
-            for (const alias of entry.history) {
-                reverse[alias] = id;
+        return { ...this.cachedReverse() };
+    }
+
+    private cachedReverse(): Record<string, string> {
+        if (!this.reverseCache) {
+            const reverse: Record<string, string> = Object.create(null);
+            for (const [id, entry] of this.state) {
+                reverse[entry.current] = id;
+                for (const alias of entry.history) {
+                    reverse[alias] = id;
+                }
             }
+            this.reverseCache = reverse;
         }
-        return reverse;
+        return this.reverseCache;
     }
 
     async refresh(fetcher: AliasFetcher, streamerIds: string[]): Promise<void> {
@@ -110,13 +123,19 @@ export class AliasRegistry implements AliasBook {
             if (changed) updated++;
         }
 
-        await this.persistToDisk();
+        if (updated > 0 || !this.loadedFromDisk) {
+            await this.persistToDisk();
+            this.loadedFromDisk = true;
+        }
         logger.debug(`Refresh complete: ${entries.length}/${streamerIds.length} resolved, ${updated} updated`);
     }
 
     async mergeAliasSnapshot(streamerId: string, aliases: AliasSnapshot): Promise<boolean> {
         const changed = this.recordAliases(streamerId, aliases);
-        await this.persistToDisk();
+        if (changed || !this.loadedFromDisk) {
+            await this.persistToDisk();
+            this.loadedFromDisk = true;
+        }
         return changed;
     }
 
@@ -174,6 +193,7 @@ export class AliasRegistry implements AliasBook {
             || !sameAliases(existing.history, history);
 
         this.state.set(streamerId, { current, history, lastVerifiedAt: now });
+        if (changed) this.reverseCache = null;
         return changed;
     }
 

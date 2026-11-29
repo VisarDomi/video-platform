@@ -1,5 +1,6 @@
 import { constants, promises as fs } from "fs";
 import * as path from "path";
+import { syncDirectory as syncDirDurably, writeFileDurably } from "sdk";
 import logger from "./logger.js";
 
 export class FileSystemManager {
@@ -19,8 +20,7 @@ export class FileSystemManager {
     }
 
     private static async syncDirectory(directoryPath: string): Promise<void> {
-        const directory = await fs.open(directoryPath, constants.O_RDONLY);
-        try { await directory.sync(); } finally { await directory.close(); }
+        await syncDirDurably(directoryPath);
     }
 
     // Recovery may find bytes left by an interrupted/failed write. Reading
@@ -51,26 +51,11 @@ export class FileSystemManager {
     }
 
     public static async writeFileAtomic(filePath: string, data: string | Uint8Array): Promise<boolean> {
-        const tempPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-        let handle;
         try {
-            handle = await fs.open(tempPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o644);
-            await handle.writeFile(data);
-            await handle.sync();
-            await handle.close();
-            handle = undefined;
-            await fs.rename(tempPath, filePath);
-            const directory = await fs.open(path.dirname(filePath), constants.O_RDONLY);
-            try {
-                await directory.sync();
-            } finally {
-                await directory.close();
-            }
+            await writeFileDurably(filePath, data, 0o644);
             return true;
         } catch (error: any) {
             logger.error(`Failed to atomically write file: ${filePath}`, { error: error.message });
-            await handle?.close().catch(() => {});
-            await fs.unlink(tempPath).catch(() => {});
             return false;
         }
     }

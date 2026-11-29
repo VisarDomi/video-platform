@@ -169,15 +169,24 @@ export function parseSize(value: string): number {
     return Math.floor(Number(m[1]) * 1024 ** "_KMG".indexOf(m[2].toUpperCase() || "_"));
 }
 
-function rotationFromFlags(flags: Map<string, string>): RotationOptions | undefined {
+const DEFAULT_SERVE_TRUTH_ROTATION: RotationOptions = { maxBytes: 100 * 1024 * 1024, keep: 3 };
+
+function rotationFromFlags(flags: Map<string, string>): RotationOptions {
     const maxBytes = flags.get("truth-max-bytes"), maxAge = flags.get("truth-max-age"), keep = flags.get("truth-keep");
-    if (!maxBytes && !maxAge) return undefined;
+    if (!maxBytes && !maxAge && !keep) return DEFAULT_SERVE_TRUTH_ROTATION;
     const ageS = maxAge === undefined ? undefined : parseSeconds(/^\d+(\.\d+)?$/.test(maxAge) ? Number(maxAge) : maxAge);
     if (maxAge !== undefined && ageS === undefined) throw new Error(`--truth-max-age: expected seconds or "1h30m", got "${maxAge}"`);
+    const parsedBytes = maxBytes !== undefined ? parseSize(maxBytes) : undefined;
+    const parsedKeep = keep !== undefined ? Number(keep) : undefined;
+    if (parsedKeep !== undefined && (!Number.isInteger(parsedKeep) || parsedKeep < 0)) {
+        throw new Error(`--truth-keep: expected a non-negative integer, got "${keep}"`);
+    }
     return {
-        ...(maxBytes ? { maxBytes: parseSize(maxBytes) } : {}),
+        ...(parsedBytes !== undefined
+            ? (parsedBytes > 0 ? { maxBytes: parsedBytes } : {})
+            : (ageS === undefined ? { maxBytes: DEFAULT_SERVE_TRUTH_ROTATION.maxBytes } : {})),
         ...(ageS !== undefined ? { maxAgeMs: ageS * 1000 } : {}),
-        ...(keep ? { keep: Number(keep) } : {}),
+        ...(parsedKeep !== undefined ? { keep: parsedKeep } : {}),
     };
 }
 

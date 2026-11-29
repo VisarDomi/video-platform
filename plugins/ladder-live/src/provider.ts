@@ -19,6 +19,16 @@ import { latencyName, modeOfUrl, parseLadder, qualityOf, selectPlaylist } from "
 
 // How long one reading of the channel list answers "has this stream ended?".
 const STREAM_STATE_TTL_MS = 2_000;
+const MAX_CACHED_STREAMS = 512;
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit = MAX_CACHED_STREAMS): void {
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= limit) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, value);
+}
 
 export type StreamState = "live" | "paid" | "ended" | "unknown";
 
@@ -73,7 +83,7 @@ export class LadderProvider implements IStreamProvider {
         const { offer: chosen, rung } = selection;
         this.log.debug(`Channel ${channelId}: selected mode ${chosen.mode} (quality ${qualityOf(chosen.mode)}, ${latencyName(chosen.mode)} latency)`
             + (rung ? ` ${rung.width}x${rung.height} @ ${rung.bandwidth}bps` : ""), { offered: offer.playlists.map((p) => p.mode) });
-        this.streams.set(withoutQuery(chosen.url), {
+        setBounded(this.streams, withoutQuery(chosen.url), {
             channelId,
             recordingId,
             variant: {

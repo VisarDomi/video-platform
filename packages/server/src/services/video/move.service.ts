@@ -5,16 +5,8 @@ import logger from "../../core/logger.js";
 import { DESTINATIONS, FILE_NAMES, LOGS } from "../../core/constants.js";
 import * as types from "../../core/types.js";
 import * as errors from "../../core/errors.js";
-import { FinalizationCheckpointStore, playlistFingerprint } from "../hls/finalizationCheckpointStore.js";
-
-async function syncDirectory(directory: string): Promise<void> {
-    const handle = await fsPromises.open(directory, "r");
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
-}
+import { syncDirectory } from "../../core/durableFile.js";
+import { playlistFingerprint, withCheckpointStore } from "../hls/finalizationCheckpointStore.js";
 
 async function currentFingerprint(folder: string): Promise<string | null> {
     try {
@@ -67,8 +59,7 @@ export async function moveVideo(
         }
 
         const fingerprint = await currentFingerprint(videoPath);
-        const checkpoints = new FinalizationCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH);
-        try {
+        await withCheckpointStore(options.finalizationDatabasePath ?? FINALIZATION_DB_PATH, async (checkpoints) => {
             const carried = fingerprint !== null && checkpoints.carry(videoPath, destinationPath, fingerprint);
             try {
                 await fsPromises.rename(videoPath, destinationPath);
@@ -81,9 +72,7 @@ export async function moveVideo(
             checkpoints.clear(videoPath);
             logger.info(`Moved folder from ${videoPath} to: ${destinationPath}`
                 + (carried ? " (with its finalization checkpoint)" : ""));
-        } finally {
-            checkpoints.close();
-        }
+        }, FINALIZATION_DB_PATH);
     } else {
         throw new errors.MoveError(LOGS.MESSAGES.MOVE_ERROR);
     }

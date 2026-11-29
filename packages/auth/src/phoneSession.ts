@@ -1,4 +1,3 @@
-import "dotenv/config";
 import {readFileSync} from "node:fs";
 import {request} from "node:https";
 import {randomUUID} from "node:crypto";

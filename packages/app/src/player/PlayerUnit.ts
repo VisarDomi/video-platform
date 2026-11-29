@@ -1,6 +1,6 @@
 import Hls from 'hls.js';
 import { USE_NATIVE_HLS } from '../constants.js';
-import { AuthenticationRequiredError, getProvider, type MediaSource } from '../providers/index.js';
+import { getProvider } from '../providers/index.js';
 import { fetchPlaylist } from '../services/hls.js';
 import type { Video } from '../types.js';
 import { PlaybackTimeline, type TimelineSnapshot } from './PlaybackTimeline.js';
@@ -9,8 +9,6 @@ export interface PlayerUnitCallbacks {
 	onTime(unit: PlayerUnit, snapshot: TimelineSnapshot): void;
 	onLiveChanged(unit: PlayerUnit, isLive: boolean): void;
 	onMutedChanged(unit: PlayerUnit, muted: boolean): void;
-	// Live streams only: the stream ended or cannot play.
-	onUnavailable(unit: PlayerUnit): void;
 }
 
 export class PlayerUnit {
@@ -20,7 +18,6 @@ export class PlayerUnit {
 	currentVideo: Video | null = null;
 
 	private hls: Hls | null = null;
-	private source: MediaSource | null = null;
 	private mediaEvents: AbortController | null = null;
 	private loadToken = 0;
 	private lastOverlayUpdate = 0;
@@ -59,26 +56,21 @@ export class PlayerUnit {
 		this.video.addEventListener('volumechange', this.handleVolumeChange, { signal });
 		this.video.addEventListener('ended', this.handleEnded, { signal });
 		this.video.addEventListener('error', this.handleError, { signal });
-		this.video.addEventListener('playing', this.handlePlaying, { signal });
 		this.video.hidden = false;
 
 		try {
 			const provider = getProvider(video.provider);
 			const source = await provider.resolvePlayback(video, signal);
 			if (token !== this.loadToken) return;
-			this.source = source;
 			if (source.kind === 'hls' && !USE_NATIVE_HLS && Hls.isSupported()) {
 				this.loadWithHlsJs(source.url, startTime, shouldPlay, token);
 			} else {
 				this.loadNative(source.url, startTime, shouldPlay, token);
 			}
-			if (provider.kind === 'local') void this.refreshPlaylistTruth(video, token);
+			void this.refreshPlaylistTruth(video, token);
 		} catch (error) {
 			if (token !== this.loadToken || signal.aborted) return;
-			const provider = getProvider(video.provider);
-			if (provider.kind === 'online' && error instanceof AuthenticationRequiredError) location.assign(provider.loginUrl);
-			else if (this.isLiveStream()) this.callbacks.onUnavailable(this);
-			else console.error('Video source resolution failed', error);
+			console.error('Video source resolution failed', error);
 		}
 	}
 
@@ -136,15 +128,6 @@ export class PlayerUnit {
 
 	resume(): void {
 		if (!this.currentVideo) return;
-		if (getProvider(this.currentVideo.provider).kind === 'online') {
-			if (this.video.error || !this.source) {
-				const video = this.currentVideo, time = this.video.currentTime;
-				this.source = null;
-				this.video.removeAttribute('src');
-				void this.load(video, time, true);
-			} else void this.play();
-			return;
-		}
 		if (this.hls) {
 			this.hls.startLoad();
 			void this.play();
@@ -236,19 +219,7 @@ export class PlayerUnit {
 
 	private readonly handleError = (): void => {
 		console.error('Video element error', this.video.error);
-		if (this.isLiveStream()) this.callbacks.onUnavailable(this);
 	};
-
-	// As in Stream Viewer: a live stream that "plays" without any picture has ended.
-	private readonly handlePlaying = (): void => {
-		if (this.isLiveStream() && this.video.videoWidth === 0 && this.video.videoHeight === 0) this.callbacks.onUnavailable(this);
-	};
-
-	private isLiveStream(): boolean {
-		if (!this.currentVideo) return false;
-		const provider = getProvider(this.currentVideo.provider);
-		return provider.kind === 'online' && provider.live !== undefined;
-	}
 
 	private observe(): TimelineSnapshot {
 		this.timeline.observe(this.video);
@@ -260,7 +231,7 @@ export class PlayerUnit {
 	}
 
 	private reconcileNativeFinalization(): void {
-		if (!this.currentVideo || getProvider(this.currentVideo.provider).kind !== 'local' || !Number.isFinite(this.video.duration)) return;
+		if (!this.currentVideo || !Number.isFinite(this.video.duration)) return;
 		if (!this.timeline.snapshot().isLive) return;
 		void this.refreshPlaylistTruth(this.currentVideo, this.loadToken);
 	}
@@ -317,7 +288,6 @@ export class PlayerUnit {
 		this.playlistFetchPending = false;
 		this.mediaEvents?.abort();
 		this.mediaEvents = null;
-		this.source = null;
 		this.hls?.destroy();
 		this.hls = null;
 		this.video.pause();

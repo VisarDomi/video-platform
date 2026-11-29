@@ -10,7 +10,6 @@ import test from "node:test";
 import { pipelineConfig } from "../dist/config.js";
 import { PipelineDatabase } from "../dist/db/pipelineDatabase.js";
 import { setCampaignRunning } from "../dist/commands/campaign.js";
-import { syncComparisonSelection } from "../dist/commands/comparisonTrial.js";
 import { inspectFinalizedRecording } from "../dist/discovery/inspectRecording.js";
 import { fixturePart, assemble, frameIds } from "./helpers/mediaFixture.mjs";
 import { convertShapeGroup } from "../dist/stages/upscale.js";
@@ -27,14 +26,14 @@ async function setup(t) {
     const root = await mkdtemp(path.join(os.tmpdir(), "pipeline-process-recovery-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     const edited = path.join(root, "edited");
-    const config = { ...pipelineConfig, comparisonTrialOnly: true, databasePath: path.join(root, "pipeline.sqlite"),
+    const config = { ...pipelineConfig, databasePath: path.join(root, "pipeline.sqlite"),
         finalizationDatabasePath: path.join(root, "finalization.sqlite"),
         artifactsRoot: path.join(root, "artifacts"), stagingRoot: path.join(root, "artifacts", "production-v6"),
-        comparisonSelectionFile: path.join(root, "test-videos.txt"), networkUploadsEnabled: false,
+        networkUploadsEnabled: false,
         serverUrl: "https://127.0.0.1:1", credentialsFilePath: path.join(root, "no-credentials"),
         discoveryRoots: [{ provider: "live-a", sourceKind: "edited", path: edited }] };
     await mkdir(edited);
-    await writeFile(config.comparisonSelectionFile, "");
+    await mkdir(config.stagingRoot, { recursive: true });
     await setCampaignRunning(config, false, true);
     const database = new PipelineDatabase(config.databasePath);
     t.after(() => database.close());
@@ -72,23 +71,19 @@ function worker(t, config) {
         await runCampaignWorker(JSON.parse(process.argv[1]), controller.signal);`, [JSON.stringify(config)]);
 }
 
-test("real paused worker observes additions and pending cancellation across SIGKILL without processing", async (t) => {
+test("real paused worker stays paused across SIGKILL without processing new recordings", async (t) => {
     const { edited, config, database } = await setup(t);
     const source = path.join(edited, "2026-01-01 000000 selection");
     await mkdir(source);
     await writeFile(path.join(source, "playlist.m3u8"), "#EXTM3U\n#EXTINF:1,\n1.ts\n#EXT-X-ENDLIST\n");
-    await writeFile(path.join(source, "1.ts"), "not decoded by selection watcher");
+    await writeFile(path.join(source, "1.ts"), "not decoded while paused");
     await checkpoint(config, source);
     const first = worker(t, config);
     await eventually(() => first.output().includes("campaign-step"));
-    await writeFile(config.comparisonSelectionFile, `${source}\n${source}\n`);
-    await eventually(() => database.getComparisonTrial().selection.length === 1, 38_000);
-    assert.equal(database.list().length, 0, "paused worker must not process selected sources");
+    assert.equal(database.list().length, 0, "paused worker must not process sources");
     await first.stop();
-    await writeFile(config.comparisonSelectionFile, "");
     const restarted = worker(t, config);
     await eventually(() => restarted.output().includes("campaign-step"));
-    assert.equal(database.getComparisonTrial().selection.length, 0, "restart applies removal of unstarted work");
     assert.equal(database.getCampaignControl().state, "paused");
     assert.equal(database.list().length, 0);
     await restarted.stop("SIGTERM");
@@ -100,8 +95,6 @@ test("killing an actual encoder leaves no published artifact; worker restart cle
     const part = await fixturePart(source, "generated", { frames: 60 });
     const playlist = await assemble(source, [part]);
     await checkpoint(config, source);
-    await writeFile(config.comparisonSelectionFile, source + "\n");
-    await syncComparisonSelection(config);
     const inspected = await inspectFinalizedRecording(source, "live-a", "edited");
     assert.equal(inspected.status, "finalized");
     const recording = database.discover(inspected.recording);

@@ -90,6 +90,20 @@ def private_write(path, text):
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
+    dir_fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+
+
+def _pipeline_dir():
+    return Path(__file__).resolve().parents[1] / 'packages/pipeline'
+
+
+def _node_bin(home):
+    current = home / '.nvm/current/bin/node'
+    return str(current) if current.exists() else 'node'
 
 
 def pause_upload_pipeline():
@@ -134,10 +148,10 @@ def pause_upload_pipeline():
         subprocess.run([*systemctl, 'kill', '--kill-whom=all', '--signal=SIGKILL', UNIT],
                        check=True, timeout=5)
         subprocess.run(stop, check=True, timeout=5, stdout=subprocess.DEVNULL)
-    pipeline = home / 'Documents/work/video/video-platform/packages/pipeline'
-    node = home / '.nvm/versions/node/v22.19.0/bin/node'
+    pipeline = _pipeline_dir()
+    node = _node_bin(home)
     # Use the built CLI directly: npm would rebuild live artifacts unnecessarily.
-    subprocess.run([str(node), '--no-warnings', str(pipeline / 'dist/main.js'),
+    subprocess.run([node, '--no-warnings', str(pipeline / 'dist/main.js'),
                     'campaign-pause', '--apply'], cwd=pipeline, check=True,
                    timeout=10, stdout=subprocess.DEVNULL)
     _record_pause(receipt,marker,override,marker_text.encode(),override_text.encode())
@@ -152,9 +166,9 @@ def resume_upload_pipeline():
     (home / '.local/share/video-services/pipeline/user-pause.json').unlink(missing_ok=True)
     override.unlink(missing_ok=True)
     subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True, timeout=30)
-    pipeline = home / 'Documents/work/video/video-platform/packages/pipeline'
-    node = home / '.nvm/versions/node/v22.19.0/bin/node'
-    subprocess.run([str(node), '--no-warnings', str(pipeline / 'dist/main.js'),
+    pipeline = _pipeline_dir()
+    node = _node_bin(home)
+    subprocess.run([node, '--no-warnings', str(pipeline / 'dist/main.js'),
                     'campaign-resume', '--apply'], cwd=pipeline, check=True, timeout=30)
     subprocess.run(['systemctl', '--user', 'enable', '--now', UNIT], check=True, timeout=30)
     print('Upload pipeline started.', flush=True)

@@ -9,7 +9,7 @@ import { DiskSession } from '../dist/services/download/diskSession.js';
 import { InitTracker } from '../dist/services/download/initTracker.js';
 import { AccessIncidentTracker } from '../dist/services/download/accessIncidentTracker.js';
 import { validateTsSegment } from './helpers/tsValidator.mjs';
-import { PlaylistNotFoundError } from '../dist/services/core/playlistNotFoundError.js';
+import { PlaylistNotFoundError } from 'sdk';
 
 const playlist = '#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:1,\na.ts\n#EXTINF:1,\nb.ts\n#EXT-X-ENDLIST\n';
 

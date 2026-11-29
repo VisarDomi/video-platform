@@ -1,5 +1,4 @@
-import { getProvider, videoUrl } from '../providers/index.js';
-import { VideoCatalog, cachedVideo } from '../services/catalog.js';
+import { videoUrl } from '../providers/index.js';
 import { STORAGE_KEYS, VIDEO_TYPE, type Provider } from '../constants.js';
 import { ApiError, editVideo, fetchVideos, returnVideo, saveVideo } from '../services/api.js';
 import { videoMembership } from '../services/downloadList.js';
@@ -14,8 +13,6 @@ const GEOMETRY_WAIT_MS = 8000;
 const PROGRESS_SAVE_MS = 3000;
 
 export class VideoViewerPage {
-	private readonly source;
-	private readonly catalog;
 	private readonly stage = document.createElement('main');
 	private readonly overlay: OverlayView;
 	private units: PlayerUnit[] = [];
@@ -31,17 +28,12 @@ export class VideoViewerPage {
 	private lastScrollY = window.scrollY;
 	private scrollDirection: -1 | 0 | 1 = 0;
 	private lastProgressSave = 0;
-	// Live lists: streamers whose co-streamers were looked up, and streams that left the list.
-	private readonly discovered = new Set<string>();
-	private readonly removed = new Set<string>();
 
 	constructor(
 		private readonly provider: Provider,
 		private readonly requestedFilename: string,
 		private readonly requestedType: VideoType | null
 	) {
-		this.source = getProvider(provider);
-		this.catalog = new VideoCatalog(provider, videos => this.updateCanonicalList(videos));
 		this.stage.className = 'video-stage viewer-loading';
 		this.overlay = new OverlayView(this.actions());
 	}
@@ -77,12 +69,7 @@ export class VideoViewerPage {
 	}
 
 	private provisionalVideo(): Video {
-		if (this.source.kind === 'online') {
-			const saved = cachedVideo(this.provider, this.requestedFilename) ?? this.source.routeVideo?.(this.requestedFilename);
-			if (saved) return saved;
-		}
 		return {
-			pageUrl: this.source.kind === 'online' ? this.requestedFilename : undefined,
 			filename: this.requestedFilename,
 			type: this.requestedType ?? VIDEO_TYPE.ORIGINAL,
 			duration: 0,
@@ -93,32 +80,16 @@ export class VideoViewerPage {
 	}
 
 	private async loadCanonicalListAndNeighbors(): Promise<void> {
-		if (this.source.kind === 'online') {
-			await this.catalog.open(true);
-			this.catalog.resume();
-		} else this.updateCanonicalList(await fetchVideos(this.provider));
+		this.updateCanonicalList(await fetchVideos(this.provider));
 	}
 
-	private updateCanonicalList(list: Video[]): void {
+	private updateCanonicalList(videos: Video[]): void {
 		const current = this.activeUnit().currentVideo;
-		const videos = this.live() ? list.filter(item => !this.removed.has(item.filename)) : list;
-		// A live stream that ended before its list arrived: the next one takes its place (or the
-		// first one, when it was never in the list).
-		if (current && this.removed.has(current.filename) && this.live()) {
-			const position = list.findIndex(item => item.filename === current.filename);
-			this.videos = videos;
-			this.showAt(position < 0 ? 0 : list.slice(0, position).filter(item => !this.removed.has(item.filename)).length);
-			this.catalog.remove(current.filename);
-			return;
-		}
 		const index = videos.findIndex(video => current && (
-			(this.source.kind === 'local' && this.currentIndex < 0 && video.filename === this.requestedFilename
-				&& (this.requestedType === null || video.type === this.requestedType)) || sameVideo(video, current)
-			|| (video.pageUrl && video.pageUrl === current.pageUrl)));
-		if (index < 0) {
-			if (this.source.kind === 'local') throw new Error('Video not found.');
-			return;
-		}
+			(this.currentIndex < 0 && video.filename === this.requestedFilename
+				&& (this.requestedType === null || video.type === this.requestedType))
+			|| sameVideo(video, current)));
+		if (index < 0) throw new Error('Video not found.');
 		const first = this.currentIndex < 0;
 		this.videos = videos;
 		this.currentIndex = index;
@@ -166,9 +137,7 @@ export class VideoViewerPage {
 			onToggleMuteOrUndo: () => this.toggleMuteOrUndo(),
 			onReturnOriginal: () => void this.returnOriginal(),
 			onSaveOrCut: (duration) => void this.saveOrCut(duration),
-			onAddMarker: () => this.addMarker(),
-			onToggleFollow: () => void this.toggleFollow(),
-			onBlock: () => void this.blockCurrent()
+			onAddMarker: () => this.addMarker()
 		};
 	}
 
@@ -194,9 +163,6 @@ export class VideoViewerPage {
 			},
 			onMutedChanged: (unit: PlayerUnit, muted: boolean) => {
 				if (unit === this.activeUnit()) this.overlay.setMuted(muted);
-			},
-			onUnavailable: (unit: PlayerUnit) => {
-				if (unit === this.activeUnit()) this.removeCurrent();
 			}
 		};
 	}
@@ -208,8 +174,7 @@ export class VideoViewerPage {
 				if (!active) this.settleNavigation();
 			},
 			getCurrentTime: () => this.activeUnit().getSnapshot().currentTime,
-			// Live streams are not seekable, as in Stream Viewer.
-			getSeekMax: () => this.live() ? 0 : this.activeUnit().getSnapshot().seekMax,
+			getSeekMax: () => this.activeUnit().getSnapshot().seekMax,
 			seekDirect: (time: number) => this.activeUnit().seek(time, false),
 			finishSeek: () => void this.activeUnit().play(),
 			onVerticalStart: () => this.beginUnsettled(),
@@ -251,84 +216,9 @@ export class VideoViewerPage {
 		this.overlay.showMembership(videoMembership(video));
 		this.overlay.setUiVisible(this.controlsVisible);
 		this.overlay.setInteractive(!this.unsettled);
-		document.title = `${video.title ?? video.filename} - ${this.provider} - Video Editor`;
+		document.title = `${video.filename} - ${this.provider} - Video Editor`;
 		history.replaceState(null, '', videoUrl(video));
 		localStorage.setItem(STORAGE_KEYS.HIGHLIGHT_PREFIX + this.provider, video.filename);
-		void this.discover(video);
-	}
-
-	private live() {
-		return this.source.kind === 'online' ? this.source.live : undefined;
-	}
-
-	// As in Stream Viewer: once per streamer (not for co-streamers), co-streamers that are new
-	// to the list join at the bottom. Existing entries keep their place.
-	private async discover(video: Video): Promise<void> {
-		const live = this.live();
-		if (!live || video.parent || this.discovered.has(video.filename)) return;
-		this.discovered.add(video.filename);
-		try {
-			const fresh = (await live.related(video)).filter(item => !this.removed.has(item.filename));
-			if (fresh.length && this.videos.some(item => item.filename === video.filename)) this.catalog.append(fresh);
-		} catch (error) {
-			this.discovered.delete(video.filename);
-			console.warn(`Could not discover co-streamers for ${video.filename}`, error);
-		}
-	}
-
-	// Streams that end or are blocked leave the list and the next one takes their place, as in
-	// Stream Viewer. If the list has not arrived yet, updateCanonicalList finishes the removal.
-	private removeCurrent(): void {
-		const video = this.activeUnit().currentVideo;
-		if (!video || this.removed.has(video.filename)) return;
-		this.removed.add(video.filename);
-		if (this.currentIndex < 0) return;
-		const index = this.videos.findIndex(item => item.filename === video.filename);
-		if (index >= 0) this.videos.splice(index, 1);
-		this.showAt(Math.max(0, index));
-		this.catalog.remove(video.filename);
-	}
-
-	private showAt(index: number): void {
-		if (!this.videos.length) {
-			for (const unit of this.units) unit.clear();
-			const message = document.createElement('p');
-			message.className = 'status';
-			message.textContent = 'No live streams are available.';
-			document.body.replaceChildren(message);
-			return;
-		}
-		this.currentIndex = Math.min(index, this.videos.length - 1);
-		this.loadEdgeUnits();
-		this.activateCurrent();
-	}
-
-	private async toggleFollow(): Promise<void> {
-		const live = this.live();
-		const video = this.current();
-		if (!live) return;
-		try {
-			await live.follow(video, !video.following);
-			const updated = { ...video, following: !video.following };
-			const index = this.videos.findIndex(item => item.filename === video.filename);
-			if (index >= 0) this.videos[index] = updated;
-			if (this.activeUnit().currentVideo?.filename === video.filename) this.activeUnit().updateVideo(updated);
-			if (this.current().filename === video.filename) this.overlay.setVideo(updated);
-			this.catalog.update(updated);
-		} catch (error) {
-			console.error('Follow failed', error);
-		}
-	}
-
-	private async blockCurrent(): Promise<void> {
-		const live = this.live();
-		if (!live) return;
-		try {
-			await live.block(this.current());
-			this.removeCurrent();
-		} catch (error) {
-			console.error('Block failed', error);
-		}
 	}
 
 	private readonly handleScroll = (): void => {
@@ -474,7 +364,7 @@ export class VideoViewerPage {
 
 	private addMarker(): void {
 		const video = this.current();
-		if (this.source.kind !== 'local' || video.type !== VIDEO_TYPE.ORIGINAL || this.activeUnit().getSnapshot().isLive) return;
+		if (video.type !== VIDEO_TYPE.ORIGINAL || this.activeUnit().getSnapshot().isLive) return;
 		this.segments = [...this.segments, this.activeUnit().getSnapshot().currentTime].sort(
 			(a, b) => a - b
 		);
@@ -539,13 +429,12 @@ export class VideoViewerPage {
 
 	private saveProgress(time: number): void {
 		const video = this.current();
-		if (!Number.isFinite(time) || this.live()) return;
+		if (!Number.isFinite(time)) return;
 		localStorage.setItem(STORAGE_KEYS.PROGRESS_PREFIX + video.filename, String(time));
 	}
 
 	private readonly handlePageHide = (): void => {
 		this.touching = false;
-		this.catalog.stop();
 		this.saveProgress(this.activeUnit().getSnapshot().currentTime);
 		void this.releaseWakeLock();
 	};
@@ -560,7 +449,6 @@ export class VideoViewerPage {
 
 	private readonly handleVisibility = (): void => {
 		if (document.visibilityState === 'hidden') {
-			this.catalog.stop();
 			this.saveProgress(this.activeUnit().getSnapshot().currentTime);
 		} else {
 			this.resumeAll();
@@ -573,7 +461,6 @@ export class VideoViewerPage {
 	};
 
 	private resumeAll(): void {
-		this.catalog.resume();
 		for (const unit of this.units) unit.resume();
 	}
 

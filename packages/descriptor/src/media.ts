@@ -55,8 +55,8 @@ export function chooseVideoFps(
 
 // The pipeline turns portrait recordings 90° counterclockwise for upload. The
 // model reads people lying on their side in those, so it gets a copy turned
-// back clockwise, sampled at the descriptor's maximum frame rate (it never
-// samples more densely, so it sees the same moments).
+// back clockwise, sampled at the video's chosen frame rate with audio stripped
+// (the model only consumes video frames).
 export async function makeUprightCopy(mediaPath: string, mediaDirectory: string, fps: number) {
     await fs.mkdir(mediaDirectory, { recursive: true });
     const uprightPath = path.join(mediaDirectory, `${randomUUID()}.upright.mp4`);
@@ -64,9 +64,9 @@ export async function makeUprightCopy(mediaPath: string, mediaDirectory: string,
     try {
         await capture("ffmpeg", [
             "-nostdin", "-hide_banner", "-v", "error", "-i", mediaPath,
-            "-map", "0:v:0", "-map", "0:a?", "-vf", `transpose=1,fps=${fps}`,
+            "-map", "0:v:0", "-an", "-vf", `transpose=1,fps=${fps}`,
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
-            "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", uprightPath,
+            "-movflags", "+faststart", "-f", "mp4", uprightPath,
         ]);
     } catch (error) {
         await remove();

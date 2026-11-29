@@ -3,12 +3,12 @@
     "type": "module",
     "version": "1.0.0",
     "description": "Download 1s .ts files for each of the streamers you follow",
-    "main": "main.ts",
+    "main": "dist/main.js",
     "scripts": {
-        "build": "rm -rf dist && tsc",
+        "build": "tsc",
         "test": "npm run build && node --test test/*.test.mjs",
-        "start": "npm run build && systemctl --user start video-downloader",
-        "restart": "npm run build && systemctl --user restart video-downloader",
+        "start": "systemctl --user start video-downloader",
+        "restart": "systemctl --user restart video-downloader",
         "stop": "systemctl --user stop video-downloader",
         "logs": "journalctl --user -u video-downloader -f"
     },
@@ -16,13 +16,10 @@
     "author": "visardomi4@gmail.com",
     "license": "MIT",
     "devDependencies": {
-        "@types/express": "^5.0.6",
-        "@types/node": "20.8.10",
-
-        "typescript": "5.2.2"
+        "@types/node": "^22.19.0",
+        "typescript": "^5.9.3"
     },
     "dependencies": {
-        "express": "^5.2.1",
         "playwright": "^1.57.0",
         "sdk": "1.0.0",
         "shared": "1.0.0",

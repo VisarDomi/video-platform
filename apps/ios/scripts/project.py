@@ -63,7 +63,15 @@ def obj(label, isa, **fields):
     objects[identifier] = dict(isa=isa, **fields)
     return identifier
 def config_list(name, settings):
-    configs = [obj(name + variant, 'XCBuildConfiguration', buildSettings=settings, name=variant) for variant in ('Debug', 'Release')]
+    variants = {
+        'Debug': dict(SWIFT_OPTIMIZATION_LEVEL='-Onone', SWIFT_COMPILATION_MODE='singlefile',
+                      SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG $(inherited)'),
+        'Release': dict(SWIFT_OPTIMIZATION_LEVEL='-O', SWIFT_COMPILATION_MODE='wholemodule',
+                        ENABLE_NS_ASSERTIONS='NO'),
+    }
+    configs = [obj(name + variant, 'XCBuildConfiguration',
+                   buildSettings={**variants[variant], **settings} if settings else {}, name=variant)
+               for variant in ('Debug', 'Release')]
     return obj(name + 'configs', 'XCConfigurationList', buildConfigurations=configs, defaultConfigurationIsVisible=0, defaultConfigurationName='Release')
 
 files = []

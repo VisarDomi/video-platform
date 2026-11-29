@@ -57,6 +57,31 @@ struct ChangeSet: Decodable {
     var changes: [Change]?
 }
 
+struct LocalProgressMigration: Equatable {
+    var filename: String
+    var fileId: String
+}
+
+// Old caches keyed progress by filename. Only those legacy rows need matching;
+// already identified libraries must not pay a full-library scan for every row.
+func localProgressMigrations(from current: [ServerVideo], to next: [ServerVideo]) -> [LocalProgressMigration] {
+    guard next.contains(where: { $0.fileId != nil }) else { return [] }
+    struct Identity: Hashable {
+        var filename: String
+        var size: Double
+        var duration: Double
+        init(_ video: ServerVideo) {
+            filename = video.filename; size = video.size; duration = video.duration
+        }
+    }
+    let legacy = Set(current.lazy.filter { $0.fileId == nil }.map(Identity.init))
+    guard !legacy.isEmpty else { return [] }
+    return next.compactMap { video in
+        guard let id = video.fileId, legacy.contains(Identity(video)) else { return nil }
+        return LocalProgressMigration(filename: video.filename, fileId: id)
+    }
+}
+
 struct LocalRenameResult: Decodable {
     var video: ServerVideo
     var epoch: String

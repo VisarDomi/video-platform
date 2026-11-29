@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./threadPool.js";
 
 import { closeSites, CredentialStore, loadSiteRegistry, type HostedSite } from "shared";
 import { AuthService } from "./auth/authService.js";

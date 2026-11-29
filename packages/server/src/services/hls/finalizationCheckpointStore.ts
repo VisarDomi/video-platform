@@ -196,6 +196,13 @@ export class FinalizationCheckpointStore {
                         prunedCheckpoints += 1;
                     }
                 }
+                const delMeta = this.database.prepare("DELETE FROM finalization_meta WHERE key = ?");
+                for (const row of rows) {
+                    const recordingPath = row.key.slice("lossless-fmp4-capture-v1:".length);
+                    if (recordingPath && !pathExists(recordingPath)) {
+                        delMeta.run(row.key);
+                    }
+                }
             }
             this.database.exec("COMMIT");
         } catch (error) {
@@ -210,5 +217,31 @@ export class FinalizationCheckpointStore {
 
     close(): void {
         this.database.close();
+    }
+}
+
+let sharedStore: { path: string; store: FinalizationCheckpointStore } | null = null;
+
+// Reuses one long-lived connection for the server's default finalization database so edit/move
+// routes avoid opening SQLite and re-running PRAGMAs on every request, while custom test paths
+// still open and close an isolated store cleanly.
+export async function withCheckpointStore<T>(
+    databasePath: string,
+    run: (store: FinalizationCheckpointStore) => T | Promise<T>,
+    defaultPath?: string,
+): Promise<T> {
+    const resolved = path.resolve(databasePath);
+    if (defaultPath === undefined || resolved === path.resolve(defaultPath)) {
+        if (!sharedStore || sharedStore.path !== resolved) {
+            sharedStore?.store.close();
+            sharedStore = { path: resolved, store: new FinalizationCheckpointStore(resolved) };
+        }
+        return await run(sharedStore.store);
+    }
+    const store = new FinalizationCheckpointStore(resolved);
+    try {
+        return await run(store);
+    } finally {
+        store.close();
     }
 }

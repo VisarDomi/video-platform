@@ -17,6 +17,17 @@ import type { LiveStream } from "./api.js";
 import type { TsLiveConfig } from "./config.js";
 import { headersForTokens, type Tokens } from "./tokens.js";
 
+const MAX_CACHED_VARIANTS = 512;
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit = MAX_CACHED_VARIANTS): void {
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= limit) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, value);
+}
+
 interface Variant {
     url: string;
     width: number;
@@ -87,7 +98,7 @@ export class TsLiveProvider implements IStreamProvider {
         const variants = parseVariants(body, masterUrl);
         const best = variants[0];
         if (best) {
-            this.variants.set(best.url, {
+            setBounded(this.variants, best.url, {
                 name: `${best.height}p`,
                 resolution: best.width ? `${best.width}x${best.height}` : "unknown",
                 bandwidth: best.bandwidth,

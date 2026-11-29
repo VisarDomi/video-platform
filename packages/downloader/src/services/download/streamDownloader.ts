@@ -12,7 +12,7 @@ import { IDownloadSession, IStreamProvider, PlaylistFetchFailure, SegmentFetchRe
 import { resolveSegmentUrl } from "../core/downloadUtils.js";
 import { STALE_STREAM_TIMEOUT_MS, QUALITY_CHECK_INTERVAL_MS, HEARTBEAT_INTERVAL_MS, NO_NEW_SEGMENTS_SLEEP_MS, INIT_RETRY_SLEEP_MS, EDGE_RECOVERY_SLEEP_MS, CDN_FETCH_TIMEOUT_MS, SEGMENT_RETRY_SLEEP_MS, POLL_WHILE_WAITING_MS, PLAYLIST_HEDGE_MS, PLAYLIST_REHEDGE_MS, PLAYLIST_MAX_REQUESTS, RATE_LIMIT_RETRY_MS } from "../../common/timing.js";
 import { AccessIncidentTracker } from "./accessIncidentTracker.js";
-import { PlaylistNotFoundError } from "../core/playlistNotFoundError.js";
+import { PlaylistNotFoundError } from "sdk";
 
 export type ExitReason = import("../core/interfaces.js").DownloadExitContext["exitReason"];
 

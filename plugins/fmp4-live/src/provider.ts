@@ -25,6 +25,16 @@ import { fragmentDurationS } from "./fragment.js";
 const STREAM_STATE_TTL_MS = 2_000;
 // Evidence requests are short: they run beside capture, never in its way.
 const DIAGNOSTIC_TIMEOUT_MS = 5_000;
+const MAX_CACHED_ENTRIES = 512;
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit = MAX_CACHED_ENTRIES): void {
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= limit) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, value);
+}
 
 interface StreamRecord {
     channelId: string;
@@ -82,7 +92,7 @@ export class Fmp4Provider implements IStreamProvider {
 
     public noteEdgeFailure(url: string): void {
         const stream = streamOfUrl(url), edge = edgeOfUrl(url);
-        if (stream && edge) this.edgeFailures.set(`${stream}|${edge}`, Date.now());
+        if (stream && edge) setBounded(this.edgeFailures, `${stream}|${edge}`, Date.now());
     }
 
     // Edges in failover order: those without a recent failure first (in the site's
@@ -116,7 +126,7 @@ export class Fmp4Provider implements IStreamProvider {
             this.log.debug(`Channel ${channelId} has no playable stream (available=${info.available} active=${info.active} edges=${edges.length})`);
             return null;
         }
-        this.streams.set(info.streamName, { channelId, recordingId: info.statusSince, edges });
+        setBounded(this.streams, info.streamName, { channelId, recordingId: info.statusSince, edges });
         const edge = this.edgeOrder(info.streamName, edges)[0];
         return { alias: info.name, recordingId: info.statusSince, masterUrl: info.masterUrls[edge] };
     }
@@ -143,7 +153,7 @@ export class Fmp4Provider implements IStreamProvider {
             return null;
         }
         const { url, ...description } = best;
-        this.variants.set(variantKeyOf(url), description);
+        setBounded(this.variants, variantKeyOf(url), description);
         return url;
     }
 
@@ -186,7 +196,7 @@ export class Fmp4Provider implements IStreamProvider {
         let reading = this.streamReadings.get(record.channelId);
         if (!reading || Date.now() - reading.at > STREAM_STATE_TTL_MS) {
             reading = { at: Date.now(), result: this.api.stream(record.channelId).catch(() => null) };
-            this.streamReadings.set(record.channelId, reading);
+            setBounded(this.streamReadings, record.channelId, reading);
         }
         const info = await reading.result.catch(() => null);
         if (info === null) return "unknown";

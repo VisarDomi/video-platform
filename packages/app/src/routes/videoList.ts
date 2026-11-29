@@ -1,8 +1,6 @@
 import { STORAGE_KEYS, VIDEO_TYPE, type Provider } from '../constants.js';
 import { fetchVideos } from '../services/api.js';
 import { getProvider, videoUrl } from '../providers/index.js';
-import { VideoCatalog } from '../services/catalog.js';
-import type { Notice } from '../providers/types.js';
 import type { Video } from '../types.js';
 import { formatDuration, formatSize } from '../utils/format.js';
 
@@ -12,15 +10,12 @@ interface Row {
 	element: HTMLAnchorElement;
 	name: HTMLSpanElement;
 	duration: HTMLSpanElement;
-	mark: HTMLSpanElement;
 	size: HTMLSpanElement;
 }
 
 class VideoListPage {
 	private readonly source;
-	private readonly catalog;
 	private readonly list = document.createElement('main');
-	private readonly notices = document.createElement('div');
 	private readonly rows = new Map<string, Row>();
 	private videos: Video[] = [];
 	private pollTimer: number | null = null;
@@ -32,13 +27,7 @@ class VideoListPage {
 	private highlightedFilename: string | null = null;
 	constructor(private readonly provider: Provider) {
 		this.source = getProvider(provider);
-		this.catalog = new VideoCatalog(provider, (videos, notices) => {
-			this.videos = videos;
-			this.reconcile(videos);
-			this.showNotices(notices);
-		});
 		this.list.className = 'video-list';
-		this.notices.className = 'video-notices';
 		this.list.setAttribute('aria-label', `${provider} videos`);
 	}
 
@@ -46,14 +35,9 @@ class VideoListPage {
 		document.title = `${this.provider} - Video Editor`;
 		document.body.replaceChildren(status('Loading…'));
 		this.readHighlight();
-		if (this.source.kind === 'local') await this.refresh();
-		else await this.catalog.open(performance.getEntriesByType('navigation').some(entry => (entry as PerformanceNavigationTiming).type === 'back_forward'));
-		document.body.replaceChildren(this.notices, this.list);
-		if (this.source.kind === 'online' && typeof history.state?.videoListY === 'number') window.scrollTo(0, history.state.videoListY);
-		else this.scrollToHighlight();
-		this.list.addEventListener('click', () => {
-			if (this.source.kind === 'online') history.replaceState({ ...history.state, videoListY: window.scrollY }, '');
-		});
+		await this.refresh();
+		document.body.replaceChildren(this.list);
+		this.scrollToHighlight();
 		this.startPolling();
 		addEventListener('pagehide', this.handlePageHide);
 		addEventListener('pageshow', this.handlePageShow);
@@ -92,8 +76,7 @@ class VideoListPage {
 		this.stopPolling();
 		this.readHighlight();
 		try {
-			if (this.source.kind === 'local') await this.refresh();
-			else this.catalog.resume();
+			await this.refresh();
 		} catch (error) {
 			if (lifecycle === this.lifecycleToken) console.error('Unable to refresh restored video list', error);
 		} finally {
@@ -132,7 +115,6 @@ class VideoListPage {
 			return;
 		}
 
-		const marks = this.source.kind === 'online' ? this.source.marks?.(videos) : undefined;
 		for (const video of videos) {
 			const key = videoKey(video);
 			let row = this.rows.get(key);
@@ -141,7 +123,6 @@ class VideoListPage {
 				this.rows.set(key, row);
 			}
 			this.updateRow(row, video);
-			row.mark.textContent = marks?.get(video.filename) ?? '';
 			this.list.append(row.element);
 		}
 	}
@@ -153,32 +134,18 @@ class VideoListPage {
 		row.element.classList.toggle('current-video', video.filename === this.highlightedFilename);
 		row.element.classList.toggle('live', video.isLive === true);
 		row.element.classList.toggle('edited', video.type === VIDEO_TYPE.EDITED);
-		row.name.textContent = video.title ?? video.filename;
-		const liveStream = this.source.kind === 'online' && this.source.live !== undefined;
-		row.duration.textContent = liveStream ? 'LIVE' : formatDuration(video.duration);
-		row.size.textContent = liveStream ? '' : formatSize(estimatedSize);
+		row.name.textContent = video.filename;
+		row.duration.textContent = formatDuration(video.duration);
+		row.size.textContent = formatSize(estimatedSize);
 		row.size.classList.toggle('large', estimatedSize > 350 * 1024 * 1024);
 	}
 
-	// The uploads app: a site that needs its login, linked to where it is fixed.
-	private showNotices(notices: readonly Notice[]): void {
-		this.notices.replaceChildren(...notices.map(notice => {
-			const element = document.createElement(notice.href ? 'a' : 'p');
-			element.className = 'video-notice';
-			element.textContent = notice.text;
-			if (element instanceof HTMLAnchorElement) element.href = notice.href!;
-			return element;
-		}));
-	}
-
 	private startPolling(): void {
-		if (this.source.kind === 'online') { this.catalog.resume(); return; }
 		if (this.pollTimer !== null || document.visibilityState === 'hidden') return;
 		this.pollTimer = window.setInterval(() => void this.poll(), POLL_MS);
 	}
 
 	private stopPolling(): void {
-		this.catalog.stop();
 		this.refreshToken++;
 		this.refreshController?.abort();
 		this.refreshController = null;
@@ -226,13 +193,11 @@ function createRow(): Row {
 	const meta = document.createElement('span');
 	meta.className = 'video-meta';
 	const duration = document.createElement('span');
-	const mark = document.createElement('span');
-	mark.className = 'video-mark';
 	const size = document.createElement('span');
 	size.className = 'video-size';
-	meta.append(duration, mark, size);
+	meta.append(duration, size);
 	element.append(name, meta);
-	return { element, name, duration, mark, size };
+	return { element, name, duration, size };
 }
 
 function videoKey(video: Video): string {

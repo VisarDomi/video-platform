@@ -10,7 +10,6 @@ import { CampaignWorker, type CampaignLane } from "../campaign/campaignWorker.js
 import { uploadOne } from "./uploadOne.js";
 import type { AccountSlot } from "../campaign/accountSlot.js";
 import { CURRENT_PRODUCTION_VERSION } from "../domain/productionVersion.js";
-import { syncComparisonSelection, writeComparisonReport } from "./comparisonTrial.js";
 
 function assertVersionedStagingRoot(artifactsRoot: string, stagingRoot: string): void {
     const root = path.resolve(artifactsRoot);
@@ -122,20 +121,16 @@ async function archiveRetiredProductionFiles(
     return { moved, alreadyArchived, alreadyMissing, skippedOutsideArtifactsRoot };
 }
 
-export async function setCampaignRunning(config: PipelineConfig, running: boolean, prepareOnly = false): Promise<unknown> {
+export async function setCampaignRunning(config: PipelineConfig, running: boolean): Promise<unknown> {
     const database = new PipelineDatabase(config.databasePath);
     try {
-        if (!running && !prepareOnly) return {
+        if (!running) return {
             ...database.setCampaignState("paused"),
             productionVersion: database.getProductionVersion(),
             rollover: null,
         };
         assertVersionedStagingRoot(config.artifactsRoot, config.stagingRoot);
         const plan = database.planProductionRollover(CURRENT_PRODUCTION_VERSION);
-        if (config.comparisonTrialOnly && !prepareOnly && (plan.required || !database.getComparisonTrial())) {
-            throw new Error("Prepare v4 with campaign-prepare and select recordings before resuming");
-        }
-        if (prepareOnly && database.getCampaignControl().state !== "paused") throw new Error("Pause before preparation");
         if (plan.required && database.getCampaignControl().state !== "paused") {
             throw new Error("Pause the old production generation before resuming the new version");
         }
@@ -178,9 +173,8 @@ export async function setCampaignRunning(config: PipelineConfig, running: boolea
             : { moved: 0, alreadyArchived: 0, alreadyMissing: 0, skippedOutsideArtifactsRoot: 0 };
         const rollover = database.commitProductionRollover(CURRENT_PRODUCTION_VERSION);
         await mkdir(config.stagingRoot, { recursive: true });
-        if (prepareOnly) database.prepareComparisonTrial();
         return {
-            ...database.setCampaignState(prepareOnly ? "paused" : "running"),
+            ...database.setCampaignState("running"),
             productionVersion: database.getProductionVersion(),
             rollover: {
                 ...rollover,
@@ -190,7 +184,6 @@ export async function setCampaignRunning(config: PipelineConfig, running: boolea
         };
     } finally {
         database.close();
-        if (config.comparisonTrialOnly) await writeComparisonReport(config);
     }
 }
 
@@ -205,7 +198,6 @@ export function campaignStatus(config: PipelineConfig, now = new Date()): unknow
             uplinks: [database.uploadBudget(now, config.uploadTimeZone, control.dailyUploadLimitBytes),
                 ...(config.uplink ? [database.uploadBudget(now, config.uploadTimeZone, config.uplink.dailyBytes, config.uplink.id)] : [])],
             trial: database.getCampaignTrialProgress(sourcesOf(config)),
-            comparison: database.getComparisonTrial(),
             productionVersion: database.getProductionVersion(),
             productionRolloverRequired: database.getProductionVersion() !== CURRENT_PRODUCTION_VERSION,
             productionRollovers: database.listProductionRollovers(),
@@ -213,7 +205,7 @@ export function campaignStatus(config: PipelineConfig, now = new Date()): unknow
             stagingRoot: config.stagingRoot,
             manualStagingRoot: config.manualStagingRoot,
             systemdUnitInstalled: true,
-            cleanupEnabled: config.cleanupEnabled && !database.getComparisonTrial(),
+            cleanupEnabled: config.cleanupEnabled,
             networkUploadsEnabled: config.networkUploadsEnabled,
             activeUploadProvider: active,
             providerInventorySync: { [active]: database.getProviderInventorySync(active) },
@@ -239,7 +231,6 @@ export interface CampaignStepOptions {
 }
 
 export async function campaignStep(config: PipelineConfig, options: CampaignStepOptions = {}): Promise<unknown> {
-    if (config.comparisonTrialOnly) await syncComparisonSelection(config);
     const database = new PipelineDatabase(config.databasePath);
     try {
         if (database.getProductionVersion() !== CURRENT_PRODUCTION_VERSION) {
@@ -279,7 +270,6 @@ export async function campaignStep(config: PipelineConfig, options: CampaignStep
         return { recovery, step: await worker.step() };
     } finally {
         database.close();
-        if (config.comparisonTrialOnly) await writeComparisonReport(config);
     }
 }
 

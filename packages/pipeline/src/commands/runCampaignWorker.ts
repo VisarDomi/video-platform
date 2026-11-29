@@ -7,7 +7,6 @@ import { PipelineDatabase } from "../db/pipelineDatabase.js";
 import { cleanupAcceptedConversions } from "./acceptedConversions.js";
 import { reconcileDueUploads } from "./reconcileUploads.js";
 import { campaignStep } from "./campaign.js";
-import { syncComparisonSelection, writeComparisonReport } from "./comparisonTrial.js";
 import type { DestinationSessionCheck } from "sdk";
 import { createProviderUploader } from "../upload/providerFactory.js";
 import { notifyDesktop, stepNotification } from "../notify.js";
@@ -202,28 +201,6 @@ export async function runCampaignWorker(config: PipelineConfig, signal: AbortSig
     keepalive();
     const keepaliveTimer = setInterval(keepalive, SESSION_KEEPALIVE_MILLISECONDS);
     signal.addEventListener("abort", () => clearInterval(keepaliveTimer), { once: true });
-    // Queue ingestion is independent of long conversions and network cooldowns.
-    // It never changes running/paused intent; pending removals follow the file.
-    let importingSelection = false;
-    let lastSelectionErrors = "";
-    const selectionWatch = setInterval(() => {
-        if (!config.comparisonTrialOnly || importingSelection || signal.aborted) return;
-        importingSelection = true;
-        void (async () => {
-            try {
-                const result = await syncComparisonSelection(config);
-                const errors = JSON.stringify(result.errors);
-                if (result.added > 0 || result.removed > 0 || errors !== lastSelectionErrors) {
-                    console.log(JSON.stringify({ event: "comparison-selection", ...result }));
-                    lastSelectionErrors = errors;
-                }
-                await writeComparisonReport(config);
-            } catch (error) {
-                console.error(journalPriority("error", 2) + JSON.stringify({ event: "comparison-selection-error", error: String(error) }));
-            } finally { importingSelection = false; }
-        })();
-    }, 30_000);
-    signal.addEventListener("abort", () => clearInterval(selectionWatch), { once: true });
     // A waiting step (paused, idle, a cooldown) repeats every 30 seconds (sooner when another
     // lane hands on work) and a pending verification is rechecked until it settles: each is
     // logged when it changes, not on every repetition.

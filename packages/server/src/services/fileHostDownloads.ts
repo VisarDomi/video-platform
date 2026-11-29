@@ -1,10 +1,11 @@
 import { createReadStream, createWriteStream } from "node:fs";
-import { link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, open, readFile, readdir, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type { FileHost, FileHostHttp } from "sdk";
+import { syncDirectory as syncDirDurably, writeFileDurably, type FileHost, type FileHostHttp } from "sdk";
+import logger from "../core/logger.js";
 import { mp4Identity, MP4RenameError, type MP4Rename } from "./video/mp4Identity.js";
 import { originalVideoName } from "./video/originalVideo.js";
 
@@ -120,11 +121,11 @@ export class FileHostDownloads {
         this.stateDirectory = options.stateDirectory ?? path.join(os.homedir(), ".local/share/video-services", `${host.id}-downloads`);
         this.fetcher = options.fetcher ?? fetch; this.autoStart = options.autoStart !== false;
         this.ready = this.load();
-        void this.ready.then(() => this.kick()).catch(error => console.error(`${host.label} queue could not open:`, error.message));
+        void this.ready.then(() => this.kick()).catch(error => logger.error(`${host.label} queue could not open: ${error.message}`));
     }
     private async load() {
         await mkdir(this.stateDirectory, { recursive: true });
-        const parent = await open(path.dirname(this.stateDirectory), "r"); try { await parent.sync(); } finally { await parent.close(); }
+        await syncDirDurably(path.dirname(this.stateDirectory));
         for (const name of await readdir(this.stateDirectory)) {
             if (!/^[a-f0-9]{24}\.json$/.test(name)) continue;
             const job = JSON.parse(await readFile(path.join(this.stateDirectory, name), "utf8")) as FileHostJob;
@@ -146,13 +147,10 @@ export class FileHostDownloads {
     }
     private async writeJob(id: string, snapshot: string) {
         const file = path.join(this.stateDirectory, `${id}.json`);
-        await writeFile(`${file}.tmp`, snapshot, { mode: 0o600 });
-        const handle = await open(`${file}.tmp`, "r"); try { await handle.sync(); } finally { await handle.close(); }
-        await rename(`${file}.tmp`, file);
-        const directory = await open(this.stateDirectory, "r"); try { await directory.sync(); } finally { await directory.close(); }
+        await writeFileDurably(file, snapshot, 0o600);
     }
     private async syncDirectory() {
-        const directory = await open(this.directory, "r"); try { await directory.sync(); } finally { await directory.close(); }
+        await syncDirDurably(this.directory);
     }
     private async publish(partial: string, destination: string) {
         const handle = await open(partial, "r"); try { await handle.sync(); } finally { await handle.close(); }
@@ -215,10 +213,21 @@ export class FileHostDownloads {
     }
     private kick() {
         if (!this.autoStart || this.running || this.stopped) return;
+        if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
         this.running = true;
-        void this.runPending().catch(error => console.error(`${this.host.label} queue:`, error.message)).finally(() => {
+        void this.runPending().catch(error => logger.error(`${this.host.label} queue: ${error.message}`)).finally(() => {
             this.running = false;
-            if (!this.stopped) { this.timer = setTimeout(() => this.kick(), 5000); this.timer.unref(); }
+            if (this.stopped) return;
+            // Only schedule a follow-up timer when a queued job is waiting on a retry backoff.
+            let nextRetryAt = Infinity;
+            for (const job of this.jobs.values()) {
+                if (job.state === "queued") nextRetryAt = Math.min(nextRetryAt, job.retryAt ?? 0);
+            }
+            if (nextRetryAt < Infinity) {
+                const delay = Math.max(50, Math.min(5000, nextRetryAt - Date.now()));
+                this.timer = setTimeout(() => this.kick(), delay);
+                this.timer.unref();
+            }
         });
     }
     async runPending() {

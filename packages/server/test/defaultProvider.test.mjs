@@ -34,10 +34,10 @@ test("the capture sites, in the sites file's order, are the providers; the first
     await new Promise((resolve) => server.once("listening", resolve));
     const base = `http://127.0.0.1:${server.address().port}/api`;
 
-    const repair = await fetch(`${base}/videos/missing/repair-playlist`, { method: "POST" });
-    assert.equal(repair.status, 404);
-    assert.deepEqual(await repair.json(), { success: false, error: "Video not found: missing (provider=live-a)" });
-    const named = await fetch(`${base}/videos/missing/repair-playlist?provider=live-b`, { method: "POST" });
+    const move = await fetch(`${base}/videos/missing/trash`, { method: "POST" });
+    assert.equal(move.status, 404);
+    assert.deepEqual(await move.json(), { success: false, error: "Video not found: missing (provider=live-a)" });
+    const named = await fetch(`${base}/videos/missing/trash?provider=live-b`, { method: "POST" });
     assert.deepEqual(await named.json(), { success: false, error: "Video not found: missing (provider=live-b)" });
     const unknown = await fetch(`${base}/videos?provider=files`);
     assert.equal(unknown.status, 400);

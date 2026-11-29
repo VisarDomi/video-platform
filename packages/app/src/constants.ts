@@ -27,9 +27,6 @@ export const API = {
 export type ListAction = 'member' | 'exists' | 'add' | 'remove';
 export const LIST_API = (site: string, action: ListAction): string => `/api/${encodeURIComponent(site)}/${action}`;
 
-// The PC's website, for online pages that use its download lists (they run on another origin).
-export const PC_SERVER = 'https://192.168.1.197:9999';
-
 export const BPS_ESTIMATE = (2300 * 1000) / 8;
 
 export const IS_IOS =

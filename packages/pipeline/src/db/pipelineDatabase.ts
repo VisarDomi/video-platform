@@ -287,10 +287,11 @@ export class PipelineDatabase {
     setLocalSourcePresence(id: string, status: 'present' | 'missing' | 'unavailable', reason: string | null, now = new Date()): boolean {
         const old = this.database.prepare('SELECT status, reason FROM local_source_presence WHERE recording_id=?')
             .get(id) as { status: string; reason: string | null } | undefined;
+        if (old?.status === status && old?.reason === reason) return false;
         this.database.prepare(`INSERT INTO local_source_presence VALUES(?,?,?,?) ON CONFLICT(recording_id)
             DO UPDATE SET status=excluded.status, checked_at=excluded.checked_at, reason=excluded.reason`)
             .run(id,status,now.toISOString(),reason);
-        return old?.status !== status || old?.reason !== reason;
+        return true;
     }
 
     localSourceIsAbsent(id: string): boolean {
@@ -856,9 +857,6 @@ export class PipelineDatabase {
         if (providerFilter !== "all" && !isSiteId(providerFilter)) {
             throw new Error(`Campaign provider must be all or a site ID, not ${JSON.stringify(providerFilter)}`);
         }
-        if (this.getComparisonTrial() && (providerFilter !== "all" || (trialPerProvider !== undefined && trialPerProvider !== null))) {
-            throw new Error("The comparison queue is controlled by selected paths, not provider quotas");
-        }
         assertDailyBytes(dailyUploadLimitBytes);
         if (trialPerProvider !== undefined) {
             if (trialPerProvider !== null && (!Number.isSafeInteger(trialPerProvider) || trialPerProvider <= 0)) {
@@ -938,98 +936,8 @@ export class PipelineDatabase {
             .run(now.toISOString(), now.toISOString());
     }
 
-    getComparisonTrial(): { selection: RecordingInput[]; fileErrors: string[]; lockedAt: string | null; completedAt: string | null } | null {
-        const row = this.database.prepare("SELECT * FROM comparison_trial WHERE id = 1").get() as
-            { selection_json: string; selection_errors_json: string; locked_at: string | null; completed_at: string | null } | undefined;
-        return row ? { selection: JSON.parse(row.selection_json) as RecordingInput[], fileErrors: JSON.parse(row.selection_errors_json) as string[], lockedAt: row.locked_at, completedAt: row.completed_at } : null;
-    }
-
-    prepareComparisonTrial(): void {
-        if (this.getCampaignControl().state !== "paused") throw new Error("Comparison preparation requires a paused campaign");
-        this.database.exec("INSERT OR IGNORE INTO comparison_trial (id, selection_json) VALUES (1, '[]')");
-        this.database.exec("UPDATE campaign_control SET provider_filter = 'all', trial_per_provider = NULL, trial_finished_at = NULL, resume_at = NULL WHERE id = 1");
-    }
-
-    appendComparisonSelection(selection: readonly RecordingInput[]): void {
-        this.transaction(() => {
-            const trial = this.getComparisonTrial();
-            if (!trial) throw new Error("Prepare the comparison trial first");
-            const merged = [...trial.selection];
-            for (const recording of selection) {
-                if (merged.some((existing) => existing.sourcePath === recording.sourcePath)) continue;
-                if (merged.some((existing) => path.basename(existing.sourcePath) === path.basename(recording.sourcePath))) {
-                    throw new Error(`Recording name collision in comparison queue: ${recording.sourcePath}`);
-                }
-                merged.push(recording);
-            }
-            if (merged.length !== trial.selection.length) this.database.prepare("UPDATE comparison_trial SET selection_json = ?, completed_at = NULL WHERE id = 1").run(JSON.stringify(merged));
-        });
-    }
-
-    syncComparisonQueue(requested: readonly RecordingInput[]): { added: number; removed: number } {
-        let result = { added: 0, removed: 0 };
-        this.transaction(() => {
-            const trial = this.getComparisonTrial();
-            if (!trial) throw new Error("Prepare the comparison trial first");
-            // Admission/provenance alone is still queued. Once a local stage
-            // has been claimed, removal must not cancel work or erase evidence.
-            const protectedEntries = trial.selection.filter((source) => {
-                const row = this.getBySourcePath(source.sourcePath);
-                return row && (row.state !== "server_ready" || row.attemptCount > 0
-                    || row.leaseOwner !== null || this.getRemuxOutput(row.id) !== null);
-            });
-            const next = [...protectedEntries];
-            for (const source of requested) {
-                if (next.some((entry) => entry.sourcePath === source.sourcePath)) continue;
-                const existingRow = this.get(path.basename(source.sourcePath));
-                if (next.some((entry) => path.basename(entry.sourcePath) === path.basename(source.sourcePath))
-                    || (existingRow && existingRow.sourcePath !== source.sourcePath)) {
-                    throw new Error(`Recording name collision in comparison queue: ${source.sourcePath}`);
-                }
-                next.push(source);
-            }
-            result = {
-                added: next.filter((entry) => !trial.selection.some((old) => old.sourcePath === entry.sourcePath)).length,
-                removed: trial.selection.filter((old) => !next.some((entry) => old.sourcePath === entry.sourcePath)).length,
-            };
-            if (JSON.stringify(next) !== JSON.stringify(trial.selection)) {
-                this.database.prepare("UPDATE comparison_trial SET selection_json = ?, completed_at = NULL WHERE id = 1")
-                    .run(JSON.stringify(next));
-            }
-        });
-        return result;
-    }
-
-    setComparisonFileErrors(errors: readonly string[]): void {
-        this.database.prepare("UPDATE comparison_trial SET selection_errors_json = ? WHERE id = 1").run(JSON.stringify(errors));
-    }
-
-    comparisonAllows(recording: RecordingInput): boolean {
-        const trial = this.getComparisonTrial();
-        return trial !== null && trial.selection.some((item) => item.sourcePath === recording.sourcePath
-            && item.provider === recording.provider && item.sourceFingerprint === recording.sourceFingerprint);
-    }
-
-    finishComparisonTrial(expectedCount: number, now = new Date()): void {
-        this.transaction(() => {
-            // The file watcher may append while the worker checks artifacts.
-            if (this.getComparisonTrial()?.selection.length !== expectedCount) return;
-            this.database.prepare("UPDATE comparison_trial SET completed_at = COALESCE(completed_at, ?) WHERE id = 1").run(now.toISOString());
-        });
-    }
-
-    comparisonPolicyReason(id: string): string | null {
-        const row = this.database.prepare("SELECT reason FROM state_events WHERE recording_id = ? AND reason LIKE 'resolution-policy-%' ORDER BY id DESC LIMIT 1")
-            .get(id) as { reason: string } | undefined;
-        return row?.reason ?? null;
-    }
-
     setCampaignState(state: CampaignControl["state"], now = new Date()): CampaignControl {
         if (state !== "paused" && state !== "running") throw new Error("Campaign state must be paused or running");
-        const trial = this.getComparisonTrial();
-        if (state === "running" && trial) {
-            this.database.prepare("UPDATE comparison_trial SET locked_at = COALESCE(locked_at, ?) WHERE id = 1").run(now.toISOString());
-        }
         // A manual pause is indefinite; a manual resume starts a fresh streak.
         if (state === "paused") {
             this.database.prepare("UPDATE campaign_control SET state = 'paused', resume_at = NULL, attention_reason = NULL, updated_at = ? WHERE id = 1")
@@ -2039,13 +1947,15 @@ export class PipelineDatabase {
         // The persisted phase stays `started` while bytes are in flight; the durable
         // `transfer_started` flag records the transfer boundary, even with zero bytes.
         const persistedPhase = phase === "file_uploading" ? "started" : phase;
-        this.database.prepare(`
-            UPDATE upload_attempts SET phase = ?, progress_bytes = ?, transfer_started = 1 WHERE id = ?
-        `).run(persistedPhase, transmittedBytes, attemptId);
-        const recording = this.database.prepare("SELECT recording_id FROM upload_attempts WHERE id = ?")
-            .get(attemptId) as { recording_id: string };
-        this.database.prepare("UPDATE recordings SET updated_at = ? WHERE id = ?")
-            .run(now.toISOString(), recording.recording_id);
+        this.transaction(() => {
+            this.database.prepare(`
+                UPDATE upload_attempts SET phase = ?, progress_bytes = ?, transfer_started = 1 WHERE id = ?
+            `).run(persistedPhase, transmittedBytes, attemptId);
+            const recording = this.database.prepare("SELECT recording_id FROM upload_attempts WHERE id = ?")
+                .get(attemptId) as { recording_id: string };
+            this.database.prepare("UPDATE recordings SET updated_at = ? WHERE id = ?")
+                .run(now.toISOString(), recording.recording_id);
+        });
     }
 
     getUploadProgress(attemptId: string): {
@@ -2859,6 +2769,21 @@ export class PipelineDatabase {
                 WHERE provider = ? AND kind = 'keepalive' AND logged_in = 1 AND occurred_at < ?`)
                 .run(event.provider, cutoff);
         }
+    }
+
+    latestProviderSessionEvent(provider: ActiveUploadProvider, kind: string, loggedIn?: boolean): {
+        occurredAt: string; kind: string; loggedIn: boolean | null; fingerprint: string | null; passwordLoginAt: string | null; note: string | null;
+    } | null {
+        const sql = loggedIn === undefined
+            ? "SELECT * FROM provider_session_events WHERE provider = ? AND kind = ? ORDER BY occurred_at DESC, id DESC LIMIT 1"
+            : "SELECT * FROM provider_session_events WHERE provider = ? AND kind = ? AND logged_in = ? ORDER BY occurred_at DESC, id DESC LIMIT 1";
+        const row = (loggedIn === undefined
+            ? this.database.prepare(sql).get(provider, kind)
+            : this.database.prepare(sql).get(provider, kind, loggedIn ? 1 : 0)) as {
+            occurred_at: string; kind: string; logged_in: number | null; fingerprint: string | null; password_login_at: string | null; note: string | null;
+        } | undefined;
+        return row ? { occurredAt: row.occurred_at, kind: row.kind, loggedIn: row.logged_in === null ? null : row.logged_in === 1,
+            fingerprint: row.fingerprint, passwordLoginAt: row.password_login_at, note: row.note } : null;
     }
 
     listProviderSessionEvents(provider: ActiveUploadProvider, sinceIso = "0000"): Array<{

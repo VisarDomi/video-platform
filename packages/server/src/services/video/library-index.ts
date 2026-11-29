@@ -1,12 +1,16 @@
 import { randomUUID } from "crypto";
 import { promises as fs, watch, type FSWatcher } from "fs";
 import path from "path";
+import { promisify } from "node:util";
 import zlib from "zlib";
 import * as config from "../../core/config.js";
 import * as constants from "../../core/constants.js";
 import * as types from "../../core/types.js";
 import logger from "../../core/logger.js";
+import { writeFileAtomic } from "../../core/durableFile.js";
 import { recordingDisplaySize, type DisplaySize } from "./displayMetadata.js";
+
+const gzipAsync = promisify(zlib.gzip);
 
 // Each provider's recordings, kept instead of rescanned for every request (a rescan is three
 // directory scans and a stat per recording; the whole list of the largest site's 4,000
@@ -161,9 +165,12 @@ export class ProviderIndex {
     // The whole list, encoded once per revision (and gzipped).
     async encodedList(): Promise<{ revision: number; json: Buffer; gzip: Buffer }> {
         await this.start();
-        if (this.encoded?.revision !== this.revision) {
+        const rev = this.revision;
+        if (this.encoded?.revision !== rev) {
             const json = Buffer.from(JSON.stringify(this.sorted()));
-            this.encoded = { revision: this.revision, json, gzip: zlib.gzipSync(json) };
+            const gzip = await gzipAsync(json);
+            if (this.revision === rev) this.encoded = { revision: rev, json, gzip };
+            else return { revision: rev, json, gzip };
         }
         return this.encoded;
     }
@@ -173,9 +180,12 @@ export class ProviderIndex {
     // event loop.
     async encodedFullChanges(): Promise<{ revision: number; json: Buffer; gzip: Buffer }> {
         await this.start();
-        if (this.encodedFullChangeSet?.revision !== this.revision) {
-            const json = Buffer.from(JSON.stringify({ epoch: EPOCH, revision: this.revision, videos: this.sorted() }));
-            this.encodedFullChangeSet = { revision: this.revision, json, gzip: zlib.gzipSync(json) };
+        const rev = this.revision;
+        if (this.encodedFullChangeSet?.revision !== rev) {
+            const json = Buffer.from(JSON.stringify({ epoch: EPOCH, revision: rev, videos: this.sorted() }));
+            const gzip = await gzipAsync(json);
+            if (this.revision === rev) this.encodedFullChangeSet = { revision: rev, json, gzip };
+            else return { revision: rev, json, gzip };
         }
         return this.encodedFullChangeSet;
     }
@@ -247,14 +257,10 @@ export class ProviderIndex {
 
     private async save(): Promise<void> {
         const data = JSON.stringify({ revision: this.revision, entries: [...this.entries.values()] });
-        const temporary = `${this.stateFile}.${randomUUID()}.tmp`;
         try {
             await fs.mkdir(path.dirname(this.stateFile), { recursive: true });
-            const handle = await fs.open(temporary, "wx", 0o600);
-            try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
-            await fs.rename(temporary, this.stateFile);
+            await writeFileAtomic(this.stateFile, data, 0o600);
         } catch (error) {
-            await fs.unlink(temporary).catch(() => undefined);
             logger.warn(`[list-index] ${this.provider}: could not save`, { error });
         }
     }
@@ -290,9 +296,11 @@ export class ProviderIndex {
     }
 
     private async reconcileNow(kinds: Kind[]): Promise<void> {
-        // A finished recording (downloaded) replaces its live entry; scan both together.
+        // When `original` is rescanned, also scan `live` so a finished recording replaces its
+        // live entry (or falls back to live if an original disappeared). A `live`-only tick
+        // must NOT scan all thousands of `original` recordings every 2 seconds.
         const scan = new Set<Kind>(kinds);
-        if (scan.has("live") || scan.has("original")) { scan.add("live"); scan.add("original"); }
+        if (scan.has("original")) scan.add("live");
         const found = new Map<string, Entry>();
         for (const kind of ["live", "original", "edited"] as Kind[]) {
             if (!scan.has(kind)) continue;
@@ -309,6 +317,8 @@ export class ProviderIndex {
         let changed = false;
         for (const [entryKey, entry] of found) {
             const existing = this.entries.get(entryKey);
+            // A `live`-only rescan must not overwrite an already-published `original` entry.
+            if (!scan.has("original") && existing?.kind === "original" && entry.kind === "live") continue;
             if (existing?.width && existing.height && !entry.width) Object.assign(entry, { width: existing.width, height: existing.height });
             if (existing && existing.duration === entry.duration && existing.isLive === entry.isLive && existing.kind === entry.kind) {
                 existing.mtimeMs = entry.mtimeMs;

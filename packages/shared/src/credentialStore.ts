@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
-import type { CredentialSource, StoredCredentials } from "sdk";
+import { writeFileDurably, type CredentialSource, type StoredCredentials } from "sdk";
 
 // The services' home-relative state folder, ~/.local/share/video-services. The session
 // files, browser profiles and phone handoff files live here whatever
@@ -69,11 +69,7 @@ export class CredentialStore {
     public async write(account: string, record: Record<string, unknown>): Promise<void> {
         const filePath = this.path(account);
         const serialized = { ...record, lastWriteMs: Date.now() };
-        const tmpPath = filePath + ".tmp";
-        await fs.writeFile(tmpPath, JSON.stringify(serialized, null, 2), { mode: 0o600 });
-        await syncPath(tmpPath);
-        await fs.rename(tmpPath, filePath);
-        await syncPath(path.dirname(filePath));
+        await writeFileDurably(filePath, JSON.stringify(serialized, null, 2), 0o600);
     }
 
     // One account's credentials, for a site's consumers. Without an account there are none.
@@ -81,15 +77,5 @@ export class CredentialStore {
         return {
             read: async () => account ? this.read(account) : { record: null, writtenAtMs: null, readAtMs: Date.now() },
         };
-    }
-}
-
-// fsync a file or directory through a read-only descriptor (Linux flushes either way).
-async function syncPath(target: string): Promise<void> {
-    const handle = await fs.open(target, "r");
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
     }
 }

@@ -124,7 +124,7 @@ export async function describeArtifact(
     await options.beforeWork?.();
     const startedAt = Date.now();
     const upright = rotation === "clockwise"
-        ? await makeUprightCopy(mediaPath, descriptorConfig.mediaDirectory, descriptorConfig.maximumFps) : null;
+        ? await makeUprightCopy(mediaPath, descriptorConfig.mediaDirectory, fps) : null;
     let staged: Awaited<ReturnType<typeof stageMedia>> | null = null;
     const server = options.server ?? new LlamaServer();
     const manageServer = options.manageServer ?? true;

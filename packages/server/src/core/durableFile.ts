@@ -1,34 +1,14 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { syncDirectory, writeFileDurably } from "sdk";
+
+export { syncDirectory };
 
 // Replace a file so that a power cut leaves either the old or the new bytes, never a
-// truncated mix: write a sibling temporary file, flush it, rename it over the target,
-// then flush the directory so the rename itself survives.
-export async function writeFileAtomic(filePath: string, content: string, mode?: number): Promise<void> {
-    const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    let handle;
-    try {
-        handle = await fs.open(tmpPath, "wx", mode);
-        await handle.writeFile(content, "utf-8");
-        await handle.sync();
-        await handle.close();
-        handle = null;
-        await fs.rename(tmpPath, filePath);
-        await syncDirectory(path.dirname(filePath));
-    } catch (error) {
-        if (handle) await handle.close().catch(() => {});
-        await fs.unlink(tmpPath).catch(() => {});
-        throw error;
-    }
-}
-
-export async function syncDirectory(directory: string): Promise<void> {
-    const handle = await fs.open(directory, "r");
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
+// truncated mix: delegates to the SDK's canonical durable write (unique temp + fsync +
+// rename + parent directory fsync).
+export async function writeFileAtomic(filePath: string, content: string, mode = 0o644): Promise<void> {
+    await writeFileDurably(filePath, content, mode);
 }
 
 const fileQueues = new Map<string, Promise<unknown>>();

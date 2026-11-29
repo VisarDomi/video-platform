@@ -1,3 +1,4 @@
+import "./threadPool.js";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import path from "path";
@@ -5,7 +6,7 @@ import fs from "fs";
 import https from "https";
 import * as os from "os";
 import logger from "./core/logger.js";
-import { PORT, FRONTEND_DIST_PATH, configureProviders } from "./core/config.js";
+import { PORT, FRONTEND_DIST_PATH, FINALIZATION_DB_PATH, configureProviders } from "./core/config.js";
 import videoApiRouter from "./api/video.routes.js";
 import hlsRouter from "./api/hls.routes.js";
 import { createListRoutes } from "./api/providers/list-routes.js";
@@ -15,16 +16,11 @@ import { createSitesRoutes } from "./api/sites.routes.js";
 import { startAliasRefresh } from "./services/aliasRefreshService.js";
 import { captureSiteIds, loadServerDestinations, loadServerSites } from "./sites.js";
 import { startMediaIntegrityFinalizer } from "./services/hls/mediaIntegrityFinalizer.js";
+import { withCheckpointStore } from "./services/hls/finalizationCheckpointStore.js";
 import { startDiskSpaceMonitor } from "./services/diskSpaceMonitor.js";
 import { startLibraryIndexes } from "./services/video/library-index.js";
 import { recoverInterruptedEdits } from "./services/video/edit.service.js";
 import { API, FILE_NAMES, LOGS, MISC } from "./core/constants.js";
-
-declare module "express-serve-static-core" {
-  interface Request {
-    id: string;
-  }
-}
 
 const logServerInfo = () => {
   const networkInterfaces = os.networkInterfaces();
@@ -63,6 +59,18 @@ async function startServer() {
   startMediaIntegrityFinalizer();
   startDiskSpaceMonitor();
   startLibraryIndexes();
+  // Prune checkpoints/journals for recordings that no longer exist on disk so finalization.sqlite stays bounded.
+  setTimeout(() => {
+    void withCheckpointStore(FINALIZATION_DB_PATH, (store) => store.compact((p) => fs.existsSync(p)))
+      .then((result) => {
+        if (result.compactedJournals > 0 || result.prunedCheckpoints > 0) {
+          logger.info(`[finalization] compacted ${result.compactedJournals} journals, pruned ${result.prunedCheckpoints} stale checkpoints`);
+        }
+      })
+      .catch((error: any) => {
+        logger.warn("[finalization] startup compaction failed", { message: error?.message });
+      });
+  }, 5_000).unref();
 
   // The website's site list: the capture sites, in order.
   app.use("/", createSitesRoutes(sites.filter((site) => site.instance.capture)

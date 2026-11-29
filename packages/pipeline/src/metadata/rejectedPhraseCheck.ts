@@ -60,8 +60,7 @@ async function rewriteText(database: PipelineDatabase, recordingId: string, rewr
         || text.description.length < bounds.descriptionMinLength || text.description.length > bounds.descriptionMaxLength) return false;
     const promptVersion = await descriptionPromptVersion(phrases);
     const updated = { ...description, promptVersion, output: { ...output, ...text } };
-    const metadata = composeUploadMetadata(recording, updated, provenance, database.getArtifactPart(recordingId) ?? "full",
-        { diagnosticTitle: database.getComparisonTrial() !== null });
+    const metadata = composeUploadMetadata(recording, updated, provenance, database.getArtifactPart(recordingId) ?? "full");
     if (containedPhrases([metadata.title, metadata.description, ...metadata.tags], phrases).length) return false;
     database.replaceDescriptionText(recordingId, text, promptVersion, metadata,
         `description rewritten by the local model to avoid ${phrases.map((phrase) => `'${phrase}'`).join(", ")}`, now);

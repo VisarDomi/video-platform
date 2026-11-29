@@ -19,14 +19,4 @@ export interface VideoRef {
     readonly dirPath: string;
 }
 
-export interface LiveDownload {
-    streamerId?: string;
-    alias?: string;
-    segmentsDirPath: string;
-}
-
-export interface LiveStatus {
-    downloads: LiveDownload[];
-}
-
 export type Destination = (typeof constants.DESTINATIONS)[keyof typeof constants.DESTINATIONS];
