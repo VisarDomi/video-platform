@@ -26,3 +26,12 @@ export class SegmentError extends Error {
         this.stderr = stderr;
     }
 }
+
+// A cut that cannot apply to the recording as it is now: none of its segments are there, or
+// the recording is already cut differently. The request is answered 409, never as success.
+export class EditConflictError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = ERROR_NAMES.EDIT_CONFLICT;
+    }
+}

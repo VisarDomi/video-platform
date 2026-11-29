@@ -6,6 +6,7 @@ import zlib from "zlib";
 import { libraryIndex } from "../services/video/library-index.js";
 import * as moveService from "../services/video/move.service.js";
 import * as editService from "../services/video/edit.service.js";
+import { withRecordingMutation } from "../services/video/recordingMutations.js";
 import * as playlistAuthority from "../services/hls/playlistAuthority.js";
 import * as utils from "../core/utils.js";
 import { defaultProvider, getProviderPaths } from "../core/config.js";
@@ -106,13 +107,19 @@ router.post("/edit", async (req, res) => {
     logger.debug(`[api/edit] request: filename=${filename} segments=${segments.length} provider=${targetProvider}`);
 
     try {
-        const ref = await utils.resolveVideo(filename, targetProvider);
-        await editService.editVideo(ref, segments);
-        await libraryIndex(targetProvider).refresh();
+        await withRecordingMutation(targetProvider, filename, async () => {
+            const ref = await utils.resolveVideo(filename, targetProvider);
+            await editService.editVideo(ref, segments);
+            await libraryIndex(targetProvider).refresh();
+        });
         res.json({ success: true });
     } catch (error: any) {
         if (error.name === "FileNotFoundError") {
             return res.status(404).json({ success: false, error: error.message });
+        }
+        if (error.name === "EditConflictError") {
+            logger.warn(`[api/edit] refused: ${error.message}`);
+            return res.status(409).json({ success: false, error: error.message });
         }
         logger.error(`[api/edit] failed: filename=${filename} provider=${targetProvider}`, { message: error.message });
         res.status(500).json({ success: false, error: error.message });
@@ -177,9 +184,11 @@ router.post("/videos/:filename/:destination", async (req, res) => {
         return res.status(400).send(API.MESSAGES.INVALID_REQUEST_DESTINATION);
     }
     try {
-        const ref = await utils.resolveVideo(filename, provider);
-        await moveService.moveVideo(ref, destination);
-        await libraryIndex(provider).refresh();
+        await withRecordingMutation(provider, filename, async () => {
+            const ref = await utils.resolveVideo(filename, provider);
+            await moveService.moveVideo(ref, destination);
+            await libraryIndex(provider).refresh();
+        });
         res.json({ success: true });
     } catch (error: any) {
         if (error.name === "FileNotFoundError") {

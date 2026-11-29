@@ -308,3 +308,24 @@ because the feed had already moved past that revision, nothing replaced it again
 the PC listed it. When the acknowledgement comes first, its row only holds the place: the
 feed answer still in flight is discarded and asked for again, and its row replaces it.
 `apps/ios/Tests/RecordingLibraryTests.swift` checks both orders.
+
+## A cut sent twice at once
+
+**Symptom.** One phone Cut reached the server as two requests a second apart. The second
+logged that none of its 222 segments were among the recording's 3,381 files, and was
+answered as a success.
+
+**Cause.** Nothing kept two changes to one recording apart. The first request had already
+moved the kept segments into its build folder, so the second found the rest and matched
+none. Had it read the folder while the first was still moving segments, it would have
+matched some, moved them into a second build folder, and failed: those segments would have
+stayed in a hidden `.building-*` folder, out of both the original and the cut (reproduced
+against the old code). A stop or power cut between moving the segments and publishing the
+cut left the same thing behind, with nothing to put it back.
+
+**Fix.** Saves, cuts, returns and trashes of one recording run one at a time. The cut a
+recording already has is answered as done without touching anything; a cut that matches no
+segment, or a different cut of an edited recording, is refused with 409. Each cut writes its
+intent beside the edited recordings before it moves a segment, and the server finishes or
+undoes every interrupted cut before it takes requests. `packages/server/test/editCut.test.mjs`
+covers the duplicate, the refusals and both interrupted states.

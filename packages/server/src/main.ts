@@ -17,6 +17,7 @@ import { captureSiteIds, loadServerDestinations, loadServerSites } from "./sites
 import { startMediaIntegrityFinalizer } from "./services/hls/mediaIntegrityFinalizer.js";
 import { startDiskSpaceMonitor } from "./services/diskSpaceMonitor.js";
 import { startLibraryIndexes } from "./services/video/library-index.js";
+import { recoverInterruptedEdits } from "./services/video/edit.service.js";
 import { API, FILE_NAMES, LOGS, MISC } from "./core/constants.js";
 
 declare module "express-serve-static-core" {
@@ -52,6 +53,8 @@ async function startServer() {
   // The recordings served (/api/videos, /hls, finalization, the disk check): every
   // capture site's; a request without a provider means the first.
   configureProviders(captureSiteIds(sites));
+  // A cut that a stop or power cut interrupted is finished or undone before any request.
+  await recoverInterruptedEdits();
   const listSites = sites.flatMap((site) => site.instance.catalog
     ? [{ id: site.id, label: site.label, log: site.context.log, listPath: site.context.paths.downloadList, catalog: site.instance.catalog }]
     : []);

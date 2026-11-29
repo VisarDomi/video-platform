@@ -79,6 +79,7 @@ export const ERROR_NAMES = {
     FILE_NOT_FOUND: "FileNotFoundError",
     MOVE: "MoveError",
     SEGMENT: "SegmentError",
+    EDIT_CONFLICT: "EditConflictError",
 } as const;
 
 export const MISC = {
