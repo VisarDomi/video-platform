@@ -10,6 +10,17 @@ cd "$(dirname "$0")/.."
 quick=${1:-}
 step() { printf '\n== %s\n' "$*"; }
 
+# The checks never read this machine's deployment: the extensions build from the simulated
+# sites, whatever sites file the machine's own services use.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cat > "$scratch/sites.json" <<'JSON'
+{"extensions": {"pc": "https://127.0.0.1", "hostApp": "Baseline"},
+ "sites": [{"id": "ts-live", "plugin": "plugin-ts-live"}, {"id": "ladder-live", "plugin": "plugin-ladder-live"}, {"id": "fmp4-live", "plugin": "plugin-fmp4-live"}],
+ "fileHosts": [{"id": "file-host", "plugin": "plugin-file-host"}]}
+JSON
+export VIDEO_SITES_FILE="$scratch/sites.json"
+
 step install
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
 step build
