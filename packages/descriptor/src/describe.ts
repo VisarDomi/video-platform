@@ -4,7 +4,7 @@ import path from "node:path";
 import { descriptorConfig } from "./config.js";
 import { LlamaServer } from "./llama-server.js";
 import { chooseVideoFps, makeUprightCopy, probeDuration, stageMedia } from "./media.js";
-import { requestDescription, type DescriptionResult } from "./model-client.js";
+import { descriptionRequestTimeoutMs, requestDescription, type DescriptionResult } from "./model-client.js";
 import { writeFileDurably } from "sdk";
 
 export interface ArtifactDescriptionEvidence {
@@ -134,7 +134,8 @@ export async function describeArtifact(
         staged = await stageMedia(upright?.path ?? mediaPath, descriptorConfig.mediaDirectory);
         options.signal?.throwIfAborted();
         if (manageServer) await server.start();
-        const request = () => requestDescription(staged!.url, fps, prompt);
+        const timeout = descriptionRequestTimeoutMs(durationSeconds, fps);
+        const request = () => requestDescription(staged!.url, fps, prompt, timeout);
         const result = await (manageServer ? server.requestWithRecovery(request) : request());
         await fs.mkdir(evidenceDirectory, { recursive: true });
         const evidence = {

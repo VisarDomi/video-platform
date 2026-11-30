@@ -80,7 +80,37 @@ export function descriptionResponseFormat() {
     };
 }
 
-export async function requestDescription(videoUrl: string, fps: number, prompt: string) {
+// How long one description request may run before the server is taken to be stuck. The
+// server decodes the whole video before it processes the prompt, so the time grows with the
+// video's length as well as with its frame count: on this hardware, with the conversion lane
+// encoding beside it, about 0.16 s of decoding per second of video and 165 prompt tokens a
+// second. The allowance is twice that, never less than the fixed request timeout.
+const DECODE_SECONDS_PER_VIDEO_SECOND = 0.16;
+const PROMPT_TOKENS_PER_SECOND = 165;
+const REQUEST_OVERHEAD_SECONDS = 60;
+
+export function descriptionRequestTimeoutMs(
+    durationSeconds: number,
+    fps: number,
+    tokensPerFrame = descriptorConfig.tokensPerFrame,
+    floorMilliseconds = DEFAULT_REQUEST_TIMEOUT_MS,
+): number {
+    for (const [name, value] of Object.entries({ durationSeconds, fps, tokensPerFrame })) {
+        if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a positive finite number`);
+    }
+    const promptTokens = durationSeconds * fps * tokensPerFrame;
+    const expectedSeconds = REQUEST_OVERHEAD_SECONDS
+        + DECODE_SECONDS_PER_VIDEO_SECOND * durationSeconds
+        + promptTokens / PROMPT_TOKENS_PER_SECOND;
+    return Math.max(floorMilliseconds, Math.ceil(2 * expectedSeconds * 1000));
+}
+
+export async function requestDescription(
+    videoUrl: string,
+    fps: number,
+    prompt: string,
+    timeoutMilliseconds = DEFAULT_REQUEST_TIMEOUT_MS,
+) {
     const response = await postJson(new URL("/v1/chat/completions", descriptorConfig.modelUrl), {
         model: descriptorConfig.requestModel,
         messages: [{
@@ -96,7 +126,7 @@ export async function requestDescription(videoUrl: string, fps: number, prompt: 
         reasoning_effort: "none",
         chat_template_kwargs: { enable_thinking: false },
         response_format: descriptionResponseFormat(),
-    });
+    }, timeoutMilliseconds);
 
     if (response.status < 200 || response.status >= 300) {
         throw new Error(`Model request failed (${response.status}): ${response.body.error?.message ?? JSON.stringify(response.body)}`);
