@@ -17,7 +17,7 @@ async function currentFingerprint(folder: string): Promise<string | null> {
     }
 }
 
-// Moves a recording's folder (save, trash, restore). Its finalization checkpoint moves with it:
+// Moves a recording's folder (save, trash, return to the backup). Its finalization checkpoint moves with it:
 // a saved recording is as validated as it was at capture, so the pipeline can upload it, exactly
 // like a cut. The checkpoint is written at the new path first, both folders are synced after the
 // rename, and only then is the old row cleared, so a power cut leaves the recording with a
@@ -32,7 +32,7 @@ export async function moveVideo(
     let newPath: string;
     if (destination === DESTINATIONS.TRASH) {
         newPath = paths.trash;
-    } else if (destination === DESTINATIONS.ORIGINAL) {
+    } else if (destination === DESTINATIONS.BACKUP) {
         newPath = paths.downloaded;
     } else if (destination === DESTINATIONS.EDITED) {
         newPath = paths.edited;

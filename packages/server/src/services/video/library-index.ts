@@ -23,9 +23,11 @@ const gzipAsync = promisify(zlib.gzip);
 // - every change has a revision; `changes(since)` answers with only what changed (or waits for
 //   the next change: long polling), and the full list is encoded and gzipped once per revision.
 // Order is plain code-unit order of the filename (as `after` compares), then the type, so a
-// client can place a changed row itself.
+// client can place a changed row itself. Rows carry the listed type (constants.LISTED_TYPES).
 
-type Kind = "live" | "original" | "edited";
+// The folder an entry was found in: `downloaded/.active` (live), `downloaded/` (a backup) or
+// `edited/`.
+type Kind = "live" | "backup" | "edited";
 interface Entry extends types.VideoItem {
     kind: Kind;
     // The playlist's stat when its duration was read; an unchanged stat reuses the duration.
@@ -35,7 +37,7 @@ interface Entry extends types.VideoItem {
 export interface Change {
     revision: number;
     item?: types.VideoItem;
-    removed?: { filename: string; type: types.VideoType };
+    removed?: { filename: string; type: types.ListedType };
 }
 export interface ChangeSet {
     // Revisions are only comparable within one epoch (one run of the server: a crash before
@@ -66,6 +68,10 @@ async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T
     await Promise.all(workers);
     return results;
 }
+
+// A saved index file may name the backup kind "original" (as earlier versions wrote it); it is
+// read as `backup`, and the next save writes it so.
+function savedKind(kind: string): Kind { return kind === "original" ? "backup" : kind as Kind; }
 
 export function key(filename: string, type: string): string { return filename + "\u001f" + type; }
 
@@ -113,14 +119,14 @@ export class ProviderIndex {
 
     constructor(
         readonly provider: string,
-        private readonly dirs: { live: string; original: string; edited: string },
+        private readonly dirs: { live: string; backup: string; edited: string },
         private readonly stateFile: string,
         private readonly sizeProbe = recordingDisplaySize,
     ) {}
 
     static forProvider(provider: string): ProviderIndex {
         const paths = config.getProviderPaths(provider);
-        return new ProviderIndex(provider, { live: path.join(paths.downloaded, ".active"), original: paths.downloaded, edited: paths.edited },
+        return new ProviderIndex(provider, { live: path.join(paths.downloaded, ".active"), backup: paths.downloaded, edited: paths.edited },
             path.join(config.SHARED_STATE_PATH, "list-index", provider + ".json"));
     }
 
@@ -227,7 +233,7 @@ export class ProviderIndex {
         try {
             const saved = JSON.parse(await fs.readFile(this.stateFile, "utf8")) as { revision: number; entries: Entry[] };
             this.revision = Number.isSafeInteger(saved.revision) ? saved.revision : 0;
-            for (const entry of saved.entries ?? []) this.entries.set(key(entry.filename, entry.type), entry);
+            for (const entry of saved.entries ?? []) this.entries.set(key(entry.filename, entry.type), { ...entry, kind: savedKind(entry.kind) });
         } catch { /* First start, or an unreadable file: rebuilt from the folders. */ }
     }
 
@@ -288,7 +294,7 @@ export class ProviderIndex {
     }
 
     // Brings the entries of the given folders in line with the disk, one pass at a time.
-    private reconcile(kinds: Kind[] = ["live", "original", "edited"]): Promise<void> {
+    private reconcile(kinds: Kind[] = ["live", "backup", "edited"]): Promise<void> {
         this.reconciling = this.reconciling.then(() => this.reconcileNow(kinds)).catch(error => {
             logger.warn(`[list-index] ${this.provider}: rescan failed`, { error });
         });
@@ -296,13 +302,13 @@ export class ProviderIndex {
     }
 
     private async reconcileNow(kinds: Kind[]): Promise<void> {
-        // When `original` is rescanned, also scan `live` so a finished recording replaces its
-        // live entry (or falls back to live if an original disappeared). A `live`-only tick
-        // must NOT scan all thousands of `original` recordings every 2 seconds.
+        // When `backup` is rescanned, also scan `live` so a finished recording replaces its
+        // live entry (or falls back to live if a backup disappeared). A `live`-only tick
+        // must NOT scan all thousands of backups every 2 seconds.
         const scan = new Set<Kind>(kinds);
-        if (scan.has("original")) scan.add("live");
+        if (scan.has("backup")) scan.add("live");
         const found = new Map<string, Entry>();
-        for (const kind of ["live", "original", "edited"] as Kind[]) {
+        for (const kind of ["live", "backup", "edited"] as Kind[]) {
             if (!scan.has(kind)) continue;
             let names: string[] = [];
             try {
@@ -317,8 +323,8 @@ export class ProviderIndex {
         let changed = false;
         for (const [entryKey, entry] of found) {
             const existing = this.entries.get(entryKey);
-            // A `live`-only rescan must not overwrite an already-published `original` entry.
-            if (!scan.has("original") && existing?.kind === "original" && entry.kind === "live") continue;
+            // A `live`-only rescan must not overwrite an already-published backup's entry.
+            if (!scan.has("backup") && existing?.kind === "backup" && entry.kind === "live") continue;
             if (existing?.width && existing.height && !entry.width) Object.assign(entry, { width: existing.width, height: existing.height });
             if (existing && existing.duration === entry.duration && existing.isLive === entry.isLive && existing.kind === entry.kind) {
                 existing.mtimeMs = entry.mtimeMs;
@@ -347,7 +353,7 @@ export class ProviderIndex {
     // duration from the playlist, read only when its stat changed.
     private async read(kind: Kind, name: string): Promise<Entry | null> {
         const playlist = path.join(this.dirs[kind], name, constants.FILE_NAMES.HLS_PLAYLIST);
-        const type = kind === "edited" ? constants.ALL_VIDEO_PATHS_TYPES.EDITED : constants.ALL_VIDEO_PATHS_TYPES.ORIGINAL;
+        const type = kind === "edited" ? constants.LISTED_TYPES.EDITED : constants.LISTED_TYPES.BACKUP;
         let stat;
         try { stat = await fs.stat(playlist); } catch { return kind === "live" ? null : { filename: name, type, size: 0, duration: 0, isLive: false, kind, mtimeMs: 0, bytes: 0 }; }
         const previous = this.entries.get(key(name, type));

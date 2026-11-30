@@ -2,7 +2,7 @@ import './style.css';
 import { loadSites } from './services/sites.js';
 import { openVideoList } from './routes/videoList.js';
 import type { VideoType } from './types.js';
-import { VIDEO_TYPE } from './constants.js';
+import { videoType } from './constants.js';
 
 // The site list comes from the PC; while it cannot be read (the server restarting, a
 // network hiccup), say so and keep trying, then carry on as if nothing happened.
@@ -32,9 +32,7 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (parts[0] === 'videos' && parts.length === 3 && isProvider(parts[1])) {
-		const typeValue = new URLSearchParams(location.search).get('type');
-		const type: VideoType | null =
-			typeValue === VIDEO_TYPE.ORIGINAL || typeValue === VIDEO_TYPE.EDITED ? typeValue : null;
+		const type: VideoType | null = videoType(new URLSearchParams(location.search).get('type'));
 		const { VideoViewerPage } = await import('./routes/videoViewer.js');
 		await new VideoViewerPage(parts[1], parts[2], type).open();
 		return;

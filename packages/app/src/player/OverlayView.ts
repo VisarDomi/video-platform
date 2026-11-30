@@ -15,7 +15,7 @@ export interface OverlayActions {
 	onSeek(time: number): void;
 	onSeekDirect(time: number): void;
 	onToggleMuteOrUndo(): void;
-	onReturnOriginal(): void;
+	onReturnToBackup(): void;
 	onSaveOrCut(playbackDuration: number): void;
 	onAddMarker(): void;
 }
@@ -31,7 +31,7 @@ export class OverlayView {
 	private readonly segmentText = element('div', 'segment-text-container');
 	private readonly muteUndo = button();
 	private readonly membership = new DownloadListButton();
-	private readonly returnOriginal = button('🔄');
+	private readonly returnToBackup = button('🔄');
 	private readonly saveCut = button();
 	private readonly addMarker = button('📍');
 	private readonly timeContainer = element('div', 'time-display-container');
@@ -64,7 +64,7 @@ export class OverlayView {
 		buttons.append(
 			this.muteUndo,
 			this.membership.element,
-			this.returnOriginal,
+			this.returnToBackup,
 			this.saveCut,
 			this.addMarker
 		);
@@ -72,7 +72,7 @@ export class OverlayView {
 		this.element.append(this.name, this.timeContainer, this.progress, controls);
 
 		this.muteUndo.addEventListener('click', actions.onToggleMuteOrUndo);
-		this.returnOriginal.addEventListener('click', actions.onReturnOriginal);
+		this.returnToBackup.addEventListener('click', actions.onReturnToBackup);
 		this.saveCut.addEventListener('click', () => actions.onSaveOrCut(this.effectiveDuration()));
 		this.addMarker.addEventListener('click', actions.onAddMarker);
 		this.progress.addEventListener('pointerdown', this.handlePointerDown);
@@ -166,17 +166,17 @@ export class OverlayView {
 	}
 
 	private renderButtons(): void {
-		const isOriginal = this.video?.type === VIDEO_TYPE.ORIGINAL && this.timeline.isLive === false;
+		const isBackup = this.video?.type === VIDEO_TYPE.BACKUP && this.timeline.isLive === false;
 		const isEdited = this.video?.type === VIDEO_TYPE.EDITED;
-		const hasSegments = isOriginal && this.segments.length > 0;
+		const hasSegments = isBackup && this.segments.length > 0;
 		// Every control is re-enabled here: a scroll disables them all (below) until it settles.
 		this.muteUndo.disabled = false;
-		this.returnOriginal.disabled = false;
+		this.returnToBackup.disabled = false;
 		this.addMarker.disabled = false;
 		this.muteUndo.textContent = hasSegments ? '↪️' : this.muted ? '🔇' : '🔊';
-		this.returnOriginal.hidden = !isEdited;
-		this.saveCut.hidden = !isOriginal;
-		this.addMarker.hidden = !isOriginal;
+		this.returnToBackup.hidden = !isEdited;
+		this.saveCut.hidden = !isBackup;
+		this.addMarker.hidden = !isBackup;
 		this.saveCut.textContent = hasSegments ? '✂️' : '✅';
 		this.saveCut.disabled = Boolean(hasSegments && this.segments.length % 2 !== 0);
 
@@ -184,7 +184,7 @@ export class OverlayView {
 		if (!this.interactive) {
 			for (const control of [
 				this.muteUndo,
-				this.returnOriginal,
+				this.returnToBackup,
 				this.saveCut,
 				this.addMarker
 			]) {

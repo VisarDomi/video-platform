@@ -71,7 +71,7 @@ export class VideoViewerPage {
 	private provisionalVideo(): Video {
 		return {
 			filename: this.requestedFilename,
-			type: this.requestedType ?? VIDEO_TYPE.ORIGINAL,
+			type: this.requestedType ?? VIDEO_TYPE.BACKUP,
 			duration: 0,
 			size: 0,
 			isLive: false,
@@ -135,7 +135,7 @@ export class VideoViewerPage {
 			onSeek: (time) => this.activeUnit().seek(time, true),
 			onSeekDirect: (time) => this.activeUnit().seek(time, false),
 			onToggleMuteOrUndo: () => this.toggleMuteOrUndo(),
-			onReturnOriginal: () => void this.returnOriginal(),
+			onReturnToBackup: () => void this.returnToBackup(),
 			onSaveOrCut: (duration) => void this.saveOrCut(duration),
 			onAddMarker: () => this.addMarker()
 		};
@@ -364,7 +364,7 @@ export class VideoViewerPage {
 
 	private addMarker(): void {
 		const video = this.current();
-		if (video.type !== VIDEO_TYPE.ORIGINAL || this.activeUnit().getSnapshot().isLive) return;
+		if (video.type !== VIDEO_TYPE.BACKUP || this.activeUnit().getSnapshot().isLive) return;
 		this.segments = [...this.segments, this.activeUnit().getSnapshot().currentTime].sort(
 			(a, b) => a - b
 		);
@@ -377,7 +377,7 @@ export class VideoViewerPage {
 
 	private async saveOrCut(playbackDuration: number): Promise<void> {
 		const video = this.current();
-		if (video.type !== VIDEO_TYPE.ORIGINAL) return;
+		if (video.type !== VIDEO_TYPE.BACKUP) return;
 		try {
 			if (this.segments.length === 0) {
 				await saveVideo(video);
@@ -394,12 +394,12 @@ export class VideoViewerPage {
 		}
 	}
 
-	private async returnOriginal(): Promise<void> {
+	private async returnToBackup(): Promise<void> {
 		const video = this.current();
 		if (video.type !== VIDEO_TYPE.EDITED) return;
 		try {
 			await returnVideo(video);
-			await this.replaceCurrent({ ...video, type: VIDEO_TYPE.ORIGINAL });
+			await this.replaceCurrent({ ...video, type: VIDEO_TYPE.BACKUP });
 		} catch (error) {
 			this.handleMutationError(error);
 		}

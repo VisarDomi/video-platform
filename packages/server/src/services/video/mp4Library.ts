@@ -5,13 +5,16 @@ import os from "node:os";
 import path from "node:path";
 import { syncDirectory as syncDirDurably, writeFileDurably } from "sdk";
 import logger from "../../core/logger.js";
+import { LISTED_TYPES } from "../../core/constants.js";
 import { mp4Identity, mp4RenameName, MP4RenameError, type MP4Rename, type MP4RenameHooks } from "./mp4Identity.js";
 
 import { mediaMetadata, type MediaMetadata } from "./displayMetadata.js";
 import { originalVideoExtension, originalVideoName } from "./originalVideo.js";
-export interface MP4Video { filename: string; fileId: string; type: "original"; size: number; duration: number; isLive: false; width?: number; height?: number; videoCodec?: string; frameRate?: number }
+// A file of the library, as its list row: listed with the type of a recording's backup.
+type Listed = typeof LISTED_TYPES.BACKUP;
+export interface MP4Video { filename: string; fileId: string; type: Listed; size: number; duration: number; isLive: false; width?: number; height?: number; videoCodec?: string; frameRate?: number }
 interface Entry { video: MP4Video; mtimeMs: number; ctimeMs: number; inode: number }
-interface Change { revision: number; item?: MP4Video; removed?: { filename: string; type: "original" } }
+interface Change { revision: number; item?: MP4Video; removed?: { filename: string; type: Listed } }
 type Probe = (filename: string) => Promise<number | MediaMetadata>;
 export function mp4Name(filename: unknown): filename is string {
     return originalVideoName(filename);
@@ -135,7 +138,7 @@ export class MP4Library {
                 if (previous && after?.isFile()) found.set(filename, previous);
                 continue;
             }
-            found.set(filename, { video: { filename, fileId, type: "original", size: stat.size, duration: Number.isFinite(metadata.duration) && metadata.duration >= 0 ? metadata.duration : 0, isLive: false, ...(metadata.width && metadata.height ? { width: metadata.width, height: metadata.height } : {}),
+            found.set(filename, { video: { filename, fileId, type: LISTED_TYPES.BACKUP, size: stat.size, duration: Number.isFinite(metadata.duration) && metadata.duration >= 0 ? metadata.duration : 0, isLive: false, ...(metadata.width && metadata.height ? { width: metadata.width, height: metadata.height } : {}),
                 ...(metadata.videoCodec ? { videoCodec: metadata.videoCodec } : {}), ...(metadata.frameRate ? { frameRate: metadata.frameRate } : {}) },
                 mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, inode: stat.ino });
             seen.add(fileId);
@@ -151,7 +154,7 @@ export class MP4Library {
             this.record({ item: entry.video }); changed = true;
         }
         for (const filename of this.entries.keys()) if (!found.has(filename)) {
-            this.record({ removed: { filename, type: "original" } }); changed = true;
+            this.record({ removed: { filename, type: LISTED_TYPES.BACKUP } }); changed = true;
             fingerprintsChanged = true;
         }
         if (this.closed) return;

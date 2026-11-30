@@ -67,7 +67,7 @@ try {
     assert.equal(await page.locator('.segment-marker').count(), 0, 'Changing video clears the previous video markers');
     assert.equal(await page.evaluate(() => localStorage.getItem('video-progress-fixture-1')), '42', 'Recycling preserves outgoing playback progress');
     assert.equal(await page.evaluate(() => history.length), viewerHistory, 'Viewer changes replace URL without extra Back steps');
-    assert.ok(page.url().endsWith('/fixture-2?type=original'));
+    assert.ok(page.url().endsWith('/fixture-2?type=backup'));
     await page.getByRole('button', { name: '🔇', exact: true }).click();
     assert.equal(await page.locator('.current-scope video').evaluate(v => v.muted), false);
     const seek = await page.evaluate(() => {
