@@ -18,6 +18,10 @@
 # pod use them), and <site>-phone-key files, the keys its live apps were built with. Without the
 # folder the demo makes its own certificate and keys.
 set -euo pipefail
+# The demo is background work: whoever starts it (a terminal, an agent session running at a
+# raised priority), its build, its pod and everything inside run at nice 10, below the
+# desktop and the deployment's own services.
+renice -n 10 -p $$ >/dev/null 2>&1 || true
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 config=${DEMO_CONFIG_DIR:-$HOME/.config/video-vault-demo}
