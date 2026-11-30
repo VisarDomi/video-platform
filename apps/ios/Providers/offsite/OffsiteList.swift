@@ -151,7 +151,7 @@ final class OffsiteListController: VideoListController, SiteList {
     // A copy as the viewer takes it: its rendition when the list names one, else its page's.
     private static func describe(_ video: OffsiteVideo) -> ViewerVideo {
         var raw: [String: Any] = [
-            "filename": video.key, "provider": "offsite", "type": "original", "title": video.title, "pageUrl": video.page,
+            "filename": video.key, "provider": "offsite", "type": RecordingVariant.backup, "title": video.title, "pageUrl": video.page,
             "duration": video.duration ?? 0, "size": 0, "isLive": false, "local": false, "live": false,
         ]
         if let media = video.media { raw["media"] = ["url": media, "kind": "mp4"] }

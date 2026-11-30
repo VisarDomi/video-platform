@@ -9,7 +9,7 @@ protocol ViewerOverlayActions: AnyObject {
     func overlaySeek(_ time: Double, resume: Bool)
     func overlayToggleMuteOrUndo()
     func overlayRename()
-    func overlayReturnOriginal()
+    func overlayReturnToBackup()
     func overlaySaveOrCut(_ playbackDuration: Double)
     func overlayAddMarker()
     func overlayToggleFollow()
@@ -33,7 +33,7 @@ final class ViewerOverlay: UIView {
     private let membershipButton = OverlayButton()
     private var choices: [OverlayButton] = []
     private let block = OverlayButton()
-    private let returnOriginal = OverlayButton()
+    private let returnToBackup = OverlayButton()
     private let saveCut = OverlayButton()
     private let addMarker = OverlayButton()
     private var blockConfirm = false
@@ -94,12 +94,12 @@ final class ViewerOverlay: UIView {
         scrub.allowableMovement = .greatestFiniteMagnitude
         progress.addGestureRecognizer(scrub)
         for view in [name, time, segmentName, progress] as [UIView] { addSubview(view) }
-        for button in [muteUndo, rename, follow, membershipButton, block, returnOriginal, saveCut, addMarker] { addSubview(button) }
+        for button in [muteUndo, rename, follow, membershipButton, block, returnToBackup, saveCut, addMarker] { addSubview(button) }
         muteUndo.addAction(UIAction { [weak self] _ in self?.actions?.overlayToggleMuteOrUndo() }, for: .touchUpInside)
         rename.addAction(UIAction { [weak self] _ in self?.actions?.overlayRename() }, for: .touchUpInside)
         rename.accessibilityLabel = "Rename file"
         rename.setTitle("✏️", for: .normal)
-        returnOriginal.addAction(UIAction { [weak self] _ in self?.actions?.overlayReturnOriginal() }, for: .touchUpInside)
+        returnToBackup.addAction(UIAction { [weak self] _ in self?.actions?.overlayReturnToBackup() }, for: .touchUpInside)
         saveCut.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             self.actions?.overlaySaveOrCut(self.effectiveDuration())
@@ -114,7 +114,8 @@ final class ViewerOverlay: UIView {
             self.actions?.overlayBlock()
         }, for: .touchUpInside)
         membershipButton.addAction(UIAction { [weak self] _ in self?.toggleMembership() }, for: .touchUpInside)
-        returnOriginal.setTitle("🔄", for: .normal)
+        returnToBackup.setTitle("🔄", for: .normal)
+        returnToBackup.accessibilityLabel = "Return to backup"
         addMarker.setTitle("📍", for: .normal)
         render()
     }
@@ -339,15 +340,15 @@ final class ViewerOverlay: UIView {
         rename.setTitle(renaming ? "⏳" : "✏️", for: .normal)
         follow.setTitle(video?.following == true ? "❤️" : "🤍", for: .normal)
         block.setTitle(blockConfirm ? "❓" : "🚫", for: .normal)
-        let isOriginal = local && video?.edited == false && !timeline.isLive
+        let isBackup = local && video?.edited == false && !timeline.isLive
         let isEdited = local && video?.edited == true
-        let hasSegments = isOriginal && !segments.isEmpty
+        let hasSegments = isBackup && !segments.isEmpty
         muteUndo.setTitle(hasSegments ? "↪️" : muted ? "🔇" : "🔊", for: .normal)
-        returnOriginal.isHidden = !isEdited
-        saveCut.isHidden = !isOriginal
-        addMarker.isHidden = !isOriginal
+        returnToBackup.isHidden = !isEdited
+        saveCut.isHidden = !isBackup
+        addMarker.isHidden = !isBackup
         saveCut.setTitle(hasSegments ? "✂️" : "✅", for: .normal)
-        for control in [muteUndo, follow, block, returnOriginal, addMarker] { control.isEnabled = interactive }
+        for control in [muteUndo, follow, block, returnToBackup, addMarker] { control.isEnabled = interactive }
         saveCut.isEnabled = interactive && !(hasSegments && segments.count % 2 != 0)
         renderMembership()
         setNeedsLayout()
@@ -401,7 +402,7 @@ final class ViewerOverlay: UIView {
             y += 110
         }
         var x = left
-        for button in [muteUndo, rename, follow, membershipButton] + choices + [block, returnOriginal, saveCut, addMarker] where !button.isHidden {
+        for button in [muteUndo, rename, follow, membershipButton] + choices + [block, returnToBackup, saveCut, addMarker] where !button.isHidden {
             let size = button.intrinsicContentSize
             button.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
             x += size.width + 10

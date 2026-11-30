@@ -42,6 +42,27 @@ struct RecordingLibraryTests {
         let returned = ServerVideo(filename: recording.filename, type: "original", size: 0, duration: 60, isLive: false)
         check(acknowledgingLocalVariant([edited, recording, other], returned) == [recording, other],
               "an acknowledged variant leaves one row for the recording")
-        print("PASS: recordings library (HLS playlists, edit contract, dimensions, membership, cache compatibility, change merging, acknowledged variants)")
+        // The backup's two names: the PC lists "original" (installed apps compare it), the app says
+        // "backup"; either way it is one variant, never a second row.
+        let listedBackup = ServerVideo(filename: recording.filename, type: "backup", size: 0, duration: 120, isLive: false)
+        check(recording.variant == "backup" && listedBackup.variant == "backup" && recording.key == listedBackup.key, "original and backup are the backup")
+        check(raw["type"] as? String == "backup", "the viewer gets the backup by its name")
+        let renamed = ChangeSet(epoch: "e", revision: 6, videos: nil, changes: [.init(revision: 6, item: listedBackup, removed: nil)])
+        check(mergingLocalVideos([recording, other], renamed) == [listedBackup, other], "a backup listed by either name replaces its row")
+        let removedByOldName = ChangeSet(epoch: "e", revision: 7, videos: nil, changes: [.init(revision: 7, item: nil, removed: .init(filename: recording.filename, type: "original"))])
+        check(mergingLocalVideos([edited, listedBackup], removedByOldName) == [edited], "a removal by the old name drops the backup")
+        let returnedToBackup = ServerVideo(filename: recording.filename, type: "backup", size: 0, duration: 60, isLive: false)
+        check(acknowledgingLocalVariant([edited, recording, other], returnedToBackup) == [recording, other],
+              "Return to backup keeps the PC's backup row, whichever name it came by")
+        check(acknowledgingLocalVariant([edited, listedBackup, other], returned) == [listedBackup, other],
+              "an acknowledgement by the old name keeps the backup row too")
+        // Saved keys from phones that stored the old name (list place, viewer checkpoint, dimensions).
+        check(RecordingVariant.normalizedKey("a.mp4\u{1F}original") == "a.mp4\u{1F}backup", "an older saved key reads as the backup's")
+        check(RecordingVariant.normalizedKey("a.mp4\u{1F}edited") == "a.mp4\u{1F}edited" && RecordingVariant.normalizedKey("original") == "original",
+              "other saved keys stay")
+        let mixed = #"{"provider":"ts-live","epoch":"e","revision":8,"videos":[{"filename":"a","type":"original","size":1,"duration":2,"isLive":false},{"filename":"b","type":"backup","size":1,"duration":2,"isLive":false}]}"#
+        let mixedCache = try JSONDecoder().decode(ListCache.self, from: Data(mixed.utf8))
+        check(mixedCache.videos.allSatisfy { $0.variant == "backup" }, "a saved list cache's rows read as backups by either name")
+        print("PASS: recordings library (HLS playlists, edit contract, dimensions, membership, cache compatibility, change merging, acknowledged variants, the backup's two names)")
     }
 }

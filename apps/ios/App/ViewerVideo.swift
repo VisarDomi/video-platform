@@ -16,7 +16,9 @@ struct ViewerVideo: @unchecked Sendable {
 
     var filename: String { raw["filename"] as! String }
     var provider: String { raw["provider"] as! String }
-    var type: String { raw["type"] as? String ?? "original" }
+    // The variant: a PC recording's backup or edited copy (the backup whichever name the list
+    // used, RecordingVariant); every other video is listed as a backup.
+    var type: String { RecordingVariant.normalized(raw["type"] as? String ?? RecordingVariant.backup) }
     var title: String? { raw["title"] as? String }
     var pageUrl: String? { raw["pageUrl"] as? String }
     var isLive: Bool { raw["isLive"] as? Bool ?? false }
@@ -53,7 +55,7 @@ struct ViewerVideo: @unchecked Sendable {
     var fileId: String? { raw["fileId"] as? String }
     var progressKey: String { fileId ?? filename }
     var canRename: Bool { ProviderTraits.originalFiles.contains(provider) && fileId != nil }
-    var edited: Bool { type == "edited" }
+    var edited: Bool { type == RecordingVariant.edited }
 
     func same(_ other: ViewerVideo) -> Bool {
         if let id = fileId, let otherId = other.fileId { return id == otherId && type == other.type }
@@ -81,7 +83,7 @@ struct ViewerVideo: @unchecked Sendable {
         Look(filename: filename, type: type, name: name, isLive: isLive, liveStream: liveStream, duration: (raw["duration"] as? NSNumber)?.doubleValue ?? 0, size: size)
     }
 
-    func withVariant(_ type: String) -> ViewerVideo { setting("type", type) }
+    func withVariant(_ type: String) -> ViewerVideo { setting("type", RecordingVariant.normalized(type)) }
     func withFollowing(_ following: Bool) -> ViewerVideo { setting("following", following) }
     func withLiveStatus(_ live: Bool) -> ViewerVideo { setting("isLive", live) }
     func withViewerSize(_ size: CGSize) -> ViewerVideo {
@@ -104,7 +106,7 @@ struct ViewerVideo: @unchecked Sendable {
         var copy = self
         copy.raw[field] = value
         // A PC recording's playlist URL names the recording, not its type (the server finds the
-        // edited or original folder), so it stays; an online video's source must be asked again.
+        // edited or backup folder), so it stays; an online video's source must be asked again.
         if field == "type" && !local { copy.raw.removeValue(forKey: "media") }
         return copy
     }
@@ -160,13 +162,15 @@ final class ProgressStore {
         writer = BackgroundWriter(url: directory.appendingPathComponent("viewer-progress.json"), label: "viewer-progress")
         values = (try? Data(contentsOf: writer.url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Double] } ?? [:]
         sizesWriter = BackgroundWriter(url: directory.appendingPathComponent("viewer-dimensions.json"), label: "viewer-dimensions")
-        sizes = (try? Data(contentsOf: sizesWriter.url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [Double]] } ?? [:]
+        let savedSizes = (try? Data(contentsOf: sizesWriter.url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [Double]] } ?? [:]
+        // Keys saved under the backup's older name read as the backup's.
+        sizes = Dictionary(savedSizes.map { (RecordingVariant.normalizedKey($0.key), $0.value) }, uniquingKeysWith: { current, _ in current })
     }
 
     func time(_ filename: String) -> Double { values[filename] ?? 0 }
     func migrate(from old: String, to new: String) {
         if old != new {
-            for type in ["original", "edited"] {
+            for type in [RecordingVariant.backup, RecordingVariant.edited] {
                 let prior = old + "\u{1F}" + type, next = new + "\u{1F}" + type
                 if sizes[next] == nil, let size = sizes[prior] { sizes[next] = size; sizesWriter.save(json: sizes) }
             }
@@ -233,7 +237,7 @@ struct ViewerCheckpoint {
             guard let scale = value["scale"], let x = value["x"], let y = value["y"] else { return nil }
             return ZoomState(scale: scale, x: x, y: y)
         }
-        return ViewerCheckpoint(provider: provider, videos: videos, current: current, top: raw["top"] as? Double,
+        return ViewerCheckpoint(provider: provider, videos: videos, current: RecordingVariant.normalizedKey(current), top: raw["top"] as? Double,
                                 zoom: zoom, controls: raw["controls"] as? Bool,
                                 visibility: (raw["visibility"] as? String).flatMap(Visibility.init(rawValue:)) ?? .open)
     }

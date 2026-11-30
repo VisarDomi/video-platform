@@ -180,7 +180,7 @@ final class LiveListController: VideoListController, SiteList {
     // download list for the site.
     private func describe(_ stream: LiveStream) -> ViewerVideo {
         ViewerVideo([
-            "filename": stream.accountId, "provider": site, "type": "original", "duration": 0, "size": 0, "isLive": true,
+            "filename": stream.accountId, "provider": site, "type": RecordingVariant.backup, "duration": 0, "size": 0, "isLive": true,
             "title": stream.title, "following": stream.following, "local": false, "live": true,
             "displayWidth": 1280.0, "displayHeight": 720.0, "blockable": false,
             "media": ["url": stream.masterUrl, "kind": "hls"],
