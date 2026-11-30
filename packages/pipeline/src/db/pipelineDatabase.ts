@@ -465,7 +465,7 @@ export class PipelineDatabase {
     }
 
     saveShortParts(parts: readonly Omit<ShortPart, "batchId" | "verified">[]): void {
-        // A crash must not leave a multi-shape original looking like it had
+        // A crash must not leave a multi-shape backup looking like it had
         // only one required part: classification commits as a single unit.
         this.transaction(() => { for (const part of parts) this.saveShortPart(part); });
     }
@@ -2173,8 +2173,8 @@ export class PipelineDatabase {
             verified_at: string;
         }>;
         const joined = this.database.prepare(`SELECT s.part AS artifact_part, u.remote_id, u.remote_url, u.verified_at
-            FROM short_parts s JOIN recordings original ON original.id = s.recording_id
-                AND original.source_fingerprint = s.source_fingerprint
+            FROM short_parts s JOIN recordings backup ON backup.id = s.recording_id
+                AND backup.source_fingerprint = s.source_fingerprint
             JOIN recordings b ON b.id = s.batch_id
             JOIN remote_uploads u ON u.recording_id = b.id AND u.artifact_part = 'full'
             WHERE s.recording_id = ? AND s.verified = 1 AND b.state IN ('upload_verified','cleanup_eligible')`)

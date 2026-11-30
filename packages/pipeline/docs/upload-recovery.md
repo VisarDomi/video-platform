@@ -1,6 +1,6 @@
 # Upload recovery policy
 
-Applies to every destination. An upload's identity is its exact title
+Applies to every third-party host. An upload's identity is its exact title
 suffix: `[<recording folder>]`, `[<recording folder> | part N]` for one shape of a split recording,
 or the comparison-queue diagnostic `[<recording folder> | production-v6 | <part>]`.
 
@@ -41,10 +41,10 @@ retryable transfers. Every transmitted byte stays charged.
   player stream works. Labels alone are insufficient.
 - A never-verified accepted submission definitively absent, marked processing
   failure, or still processing without a public copy after its week is queued for
-  conversion/upload from the unchanged original. Retry only the affected part or
+  conversion/upload from the unchanged backup. Retry only the affected part or
   joined batch; retain other queued parts and all old IDs/receipts. A successful
   retry deletes its new conversion and starts a fresh seven-day retry window with daily checks.
-- Missing/changed originals defer rebuilding and keep remote checks pending.
+- Missing/changed backups defer rebuilding and keep remote checks pending.
   Other recordings continue. `local_source_presence` tracks local absence without
   deleting recording, receipt, state-event, removal or bandwidth history.
 - A known removal ban or a previously verified copy later removed never authorizes
@@ -116,10 +116,10 @@ artifact flushing, and SIGKILL after transfer/ID persistence.
 `test/workerRecovery.test.mjs` exercises actual worker/encoder interruption and restart.
 
 `test/acceptedRetention.test.mjs` covers acceptance/deletion/reopen, seven-day retry
-and fresh deadlines, missing/changed originals, known
+and fresh deadlines, missing/changed backups, known
 removal bans, SIGKILL at acceptance, split-part coverage and real selected-shape
 conversion. Upload-provider fixtures cover complete list checks across pagination
-and inconclusive errors. Original files are never cleanup targets.
+and inconclusive errors. Backups are never cleanup targets.
 
 Browser launch failures retry once after one second, then use the ordinary
 15-minute pre-submission cooldown (doubling on repeated failures). Their original

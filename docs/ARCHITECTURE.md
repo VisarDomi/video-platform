@@ -13,8 +13,9 @@ each one is tested. Every claim names the code or the command that holds it.
    └── auth daemon keeps the account signed in (plug-in: SiteAuth) ── credential store ──┘
 ```
 
-The recording the downloader writes is the **backup** (the code calls it the original); the
-copy the video host keeps is the **offsite copy**. The system never deletes a backup.
+The recording the downloader writes is the **backup** (the API and the website say `backup`;
+list rows still carry the type `"original"` that installed phone apps match); the copy the
+third-party video host keeps is the **offsite copy**. The system never deletes a backup.
 
 1. **The sites file** (`~/.local/share/video-services/sites.json`) names the live sites, file
    hosts, upload destinations and content profile a deployment uses, each by the package of
@@ -122,16 +123,16 @@ changes.
 
 The decisions that cost something if they are wrong are taken only on proof:
 
-- **"Absent" needs a complete listing.** Before an upload, the destination's list of
+- **"Absent" needs a complete listing.** Before an upload, the third-party host's list of
   uploads must be read to the end and agree with the account's own count; a page that fails,
   a cached answer or a count that does not match makes the answer inconclusive, and the
   upload waits.
-- **The creation boundary.** A destination declares when the remote copy comes into
-  existence: when its metadata form is submitted (form host), or when the transfer starts
+- **The creation boundary.** A destination plug-in declares when the offsite copy comes
+  into existence: when its metadata form is submitted (form host), or when the transfer starts
   (API host). A failure before it is a plain failure; after it, the attempt is uncertain
   and confirmed against the list before anything is sent again.
-- **Removed means never again.** A copy the destination removed (gone from its complete
-  list) is recorded at once, and that recording is never uploaded there again.
+- **Removed means never again.** An offsite copy the third-party host removed (gone from
+  its complete list) is recorded at once, and that recording is never uploaded there again.
 - **A null lookup is no answer.** When a live site cannot say who is live, the downloader
   keeps every capture running; only the site's explicit "nobody" ends one.
 - **The network guard.** The file-host queue contacts only the hosts the plug-in names, over

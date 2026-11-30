@@ -349,7 +349,7 @@ async function runUpscaleTranscode(
     if (existing) throw new Error(`Refusing to replace non-file artifact path ${finalPath}`);
     // Reuse the policy scan: untagged geometry changes are input boundaries too.
     // Standalone whole-recording callers get the same protection, without a
-    // second scan in the campaign path. Original playlists remain untouched.
+    // second scan in the campaign path. The backup's playlist remains untouched.
     const geometry = normalizePlaylist && inputPath.endsWith(".m3u8")
         ? analysis ?? await analyzeRecordingResolution(inputPath) : undefined;
     const prepared = normalizePlaylist

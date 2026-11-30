@@ -3,10 +3,11 @@ import type { PipelineDatabase } from "../db/pipelineDatabase.js";
 import { cleanupAcceptedConversions } from "./acceptedConversions.js";
 
 // The owner's decision for a published upload whose best version stays below Full-HD (a copy
-// converted under an older policy): it counts as backed up. The destination keeps it (it
-// cannot be deleted there), so it is verified as it is: its daily check ends, its conversion
-// is cleaned up and its recording is backed up like any other. The upload's evidence keeps
-// "accepted_below_full_hd" with the best version found, the marker for every later count.
+// converted under an older policy): it counts as the offsite copy. The third-party host keeps
+// it (it cannot be deleted there), so it is verified as it is: its daily check ends, its
+// conversion is cleaned up and its recording has its offsite copy like any other. The upload's
+// evidence keeps "accepted_below_full_hd" with the best version found, the marker for every
+// later count.
 type Rendition = { width: number; height: number; label?: string };
 type Playback = { stage: "playback_verification"; outcome?: string; remoteUrl?: string; renditions?: Rendition[]; checkedAt?: string };
 
@@ -23,7 +24,7 @@ export async function acceptBelowFullHd(database: PipelineDatabase, config: Pipe
     const results: BelowFullHdResult[] = [];
     // As the worker does after a verification: with cleanup on, a fully verified recording
     // becomes cleanup-eligible.
-    const backedUp = (recordingId: string, remoteId: string) => {
+    const markCleanupEligible = (recordingId: string, remoteId: string) => {
         if (config.cleanupEnabled && database.get(recordingId)?.state === "upload_verified") {
             database.transition(recordingId, "upload_verified", "cleanup_eligible",
                 `all required parts verified online (${remoteId} accepted below Full-HD)`, now);
@@ -37,7 +38,7 @@ export async function acceptBelowFullHd(database: PipelineDatabase, config: Pipe
             if (!accepted) { results.push({ remoteId, disposition: "refused", reason: "no pending check of an upload with this ID" }); continue; }
             if (apply) {
                 database.releaseRetentionHold(accepted.attemptId);
-                backedUp(accepted.recordingId, remoteId);
+                markCleanupEligible(accepted.recordingId, remoteId);
             }
             results.push({ remoteId, recordingId: accepted.recordingId, disposition: apply ? "already_accepted" : "would_accept" });
             continue;
@@ -56,10 +57,10 @@ export async function acceptBelowFullHd(database: PipelineDatabase, config: Pipe
         }
         if (!apply) { results.push({ remoteId, recordingId: upload.recordingId, disposition: "would_accept", best }); continue; }
         database.recordUploadEvidence(upload.attemptId, { stage: "accepted_below_full_hd", remoteId, remoteUrl: url, best,
-            checkedAt: last.checkedAt ?? null, reason: "owner decision: a published copy below Full-HD counts as backed up" }, now);
+            checkedAt: last.checkedAt ?? null, reason: "owner decision: a published copy below Full-HD counts as the offsite copy" }, now);
         database.releaseRetentionHold(upload.attemptId);
         database.verifyUpload(upload.attemptId, remoteId, url, now);
-        backedUp(upload.recordingId, remoteId);
+        markCleanupEligible(upload.recordingId, remoteId);
         results.push({ remoteId, recordingId: upload.recordingId, disposition: "accepted_below_full_hd", best });
     }
     const cleanup = apply && results.some(result => result.disposition === "accepted_below_full_hd" || result.disposition === "already_accepted")

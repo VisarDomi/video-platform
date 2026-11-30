@@ -151,11 +151,11 @@ async function rollBackEdit(intentPath: string, intent: EditIntent, options: Edi
         let kept = 0;
         for (const name of entries) {
             const built = path.join(intent.building, name);
-            const original = path.join(intent.source, name);
+            const inBackup = path.join(intent.source, name);
             if (name === FILE_NAMES.HLS_PLAYLIST) {
                 await fsPromises.unlink(built);
-            } else if (!await exists(original)) {
-                await fsPromises.rename(built, original);
+            } else if (!await exists(inBackup)) {
+                await fsPromises.rename(built, inBackup);
                 returned++;
             } else if (isInitFile(name)) {
                 await fsPromises.unlink(built);
