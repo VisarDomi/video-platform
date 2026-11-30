@@ -18,6 +18,11 @@ from server import Snapshot, allowed_client, create_server
 
 class DashboardDataTests(unittest.TestCase):
     def setUp(self):
+        # The fixture's sites.json, never a sites file named by the environment running the tests.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("VIDEO_SITES_FILE", None)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)

@@ -11,7 +11,8 @@ quick=${1:-}
 step() { printf '\n== %s\n' "$*"; }
 
 # The checks never read this machine's deployment: the extensions build from the simulated
-# sites, whatever sites file the machine's own services use.
+# sites, whatever sites file the machine's own services use (only the build sees this file;
+# the tests bring their own).
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cat > "$scratch/sites.json" <<'JSON'
@@ -19,12 +20,11 @@ cat > "$scratch/sites.json" <<'JSON'
  "sites": [{"id": "ts-live", "plugin": "plugin-ts-live"}, {"id": "ladder-live", "plugin": "plugin-ladder-live"}, {"id": "fmp4-live", "plugin": "plugin-fmp4-live"}],
  "fileHosts": [{"id": "file-host", "plugin": "plugin-file-host"}]}
 JSON
-export VIDEO_SITES_FILE="$scratch/sites.json"
 
 step install
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
 step build
-npm run build:all
+VIDEO_SITES_FILE="$scratch/sites.json" npm run build:all
 step "typecheck: website and live extensions"
 npm run check -w app
 npm run check -w live-extensions
