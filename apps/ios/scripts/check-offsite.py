@@ -114,7 +114,10 @@ try:
     sim("install", args.device, args.app, timeout=240)
     launch()
 
-    offsite = wait(listed, "the destination's copies (signed in by the PC)", timeout=120)
+    try:
+        offsite = wait(listed, "the destination's copies (signed in by the PC)", timeout=120)
+    except AssertionError as error:
+        raise AssertionError(f"{error}; the app's errors on the way: {errors or 'none'}; its state: {state('offsite')!r}") from None
     titles = [item for item in sorted(layout(), key=lambda item: item["frame"][1]) if item["kind"] == "label"
               and item["frame"][1] > 40 and item.get("text") and not item["text"].startswith(("--", "0"))]
     shot("list", destination=offsite["destination"], videos=offsite["videos"], titles=[t["text"] for t in titles[:6]], retried=errors)

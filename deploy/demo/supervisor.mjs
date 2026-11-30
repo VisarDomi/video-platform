@@ -264,8 +264,10 @@ function configure(urls) {
     const ts = sites['ts-live'].accounts[0];
     writeAtomically(path.join(HOME, '.config', 'video-services', 'auth-accounts.json'),
         JSON.stringify({ accounts: [{ email: ts.username, password: ts.password, provider: 'ts-live' }] }) + '\n', 0o600);
+    // The video host's account, where every service looks for it (the pipeline uploads with it,
+    // the server signs a phone in with it), as on a deployment.
     const uploader = sites[DESTINATION].accounts[0];
-    writeAtomically(path.join(DATA, 'upload-providers.json'),
+    writeAtomically(path.join(HOME, '.config', 'video-services', 'upload-providers.json'),
         JSON.stringify({ version: 1, providers: { [DESTINATION]: { username: uploader.username, password: uploader.password } } }) + '\n', 0o600);
     // The players the PC records at first: a few per site (deploy/demo/players.mjs); the rest
     // stream unrecorded until someone adds them (the website, or "+" in the phone's live app).
@@ -364,7 +366,7 @@ start('dashboard', 'python3', [path.join(ROOT, 'packages', 'pipeline', 'dashboar
 
 const pipelineEnv = {
     VIDEO_PIPELINE_SERVICE_MODE: '1', VIDEO_PIPELINE_NETWORK_UPLOADS: '1', VIDEO_PIPELINE_CLEANUP: process.env.DEMO_CLEANUP === '1' ? '1' : '0',
-    VIDEO_UPLOAD_PROVIDERS_FILE: path.join(DATA, 'upload-providers.json'), DESCRIPTOR_MODEL_URL: modelUrl,
+    DESCRIPTOR_MODEL_URL: modelUrl,
 };
 configureCampaign(pipelineEnv);
 start('pipeline', process.execPath, ['--no-warnings', 'dist/main.js', 'campaign-worker'], {
