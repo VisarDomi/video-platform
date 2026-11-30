@@ -72,7 +72,7 @@ tennis content profile.
 | `plugins/*` | Public plug-ins for the simulated sites: `ts-live` (Baseline, an account-gated live source, with its sign-in), `ladder-live` (Netcord), `fmp4-live` (Deucecast), `file-host` (Kitbag: single files copied to the PC), `form-host` (Clipyard), `api-host` (Reelbase): the video hosts |
 | `profiles/tennis` | The tennis content profile: the descriptor's prompt, the description footer and the tags |
 | `e2e/` | End-to-end runs: the real downloader and auth daemon against the simulated live sites (`npm run e2e:capture`), the real pipeline against either simulated destination (`npm run e2e:pipeline`, `-- --destination api-host`), the second uplink's carrier, runner and office lane (`npm run e2e:uplink`), the real file-host queue against the simulated file host, killed mid-transfer (`npm run e2e:file-host`) |
-| `deploy/demo` | The whole platform against the simulator in one rootless Podman pod, on demand (`npm run demo`; stopping it, or a power cut, leaves nothing behind) |
+| `deploy/demo` | All of Video Vault against the simulator in one rootless Podman pod, on demand (`npm run demo`; stopping it, or a power cut, leaves nothing behind) |
 | `deploy/vm` | A QEMU harness that hard-resets a VM at random points and checks every invariant after each boot |
 | `systemd/` | The user services |
 
@@ -124,7 +124,7 @@ npm run e2e:uplink      # about a minute
 npm run e2e:file-host   # about a minute
 ```
 
-Or the whole platform at once, against the simulator, in a Podman pod (Podman only):
+Or all of it at once, against the simulator, in a Podman pod (Podman only):
 
 ```sh
 npm run demo            # then https://localhost:29999 (see deploy/demo/README.md)

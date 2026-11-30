@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "git@github.com:VisarDomi/llama.cpp.git",
-  "branch": "video-platform-fps",
+  "branch": "video-vault-fps",
   "commit": "1b2f2c82962971fd4afd8dc8842758230b171881",
   "cmakeArgs": [
     "-DGGML_CUDA=ON",

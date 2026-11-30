@@ -184,7 +184,7 @@ test('routes expose a no-cache capability and require an extension handoff befor
     const {queue:q}=await queue(t,fixture(()=>assert.fail()));const app=express();app.use(express.json());app.use(createFileHostRoutes(q));
     const server=app.listen(0,'127.0.0.1');t.after(()=>new Promise(resolve=>server.close(resolve)));await new Promise(r=>server.once('listening',r));
     const base=`http://127.0.0.1:${server.address().port}/api/file-host`;
-    const health=await fetch(base+'/health');assert.equal(health.headers.get('cache-control'),'no-store');assert.equal((await health.json()).service,'video-platform-file-host');
+    const health=await fetch(base+'/health');assert.equal(health.headers.get('cache-control'),'no-store');assert.equal((await health.json()).service,'video-vault-file-host');
     const send=(url,headers={})=>fetch(base+'/downloads',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({url})});
     assert.equal((await send(page)).status,403);
     assert.equal((await send(page,{'X-Video-Download':'1',Origin:'https://files.example'})).status,403);

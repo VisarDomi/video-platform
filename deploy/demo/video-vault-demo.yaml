@@ -1,11 +1,11 @@
 # The demo pod, started and stopped on demand by deploy/demo/demo.sh (or
-# `podman kube play --replace deploy/demo/video-platform-demo.yaml` after building the image).
+# `podman kube play --replace deploy/demo/video-vault-demo.yaml` after building the image).
 # Every service keeps its own port inside the pod; the host sees them 20000 higher, apart
 # from production's.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: video-platform-demo
+  name: video-vault-demo
 spec:
   accessModes: [ReadWriteOnce]
   resources:
@@ -15,16 +15,16 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: video-platform-demo
+  name: video-vault-demo
   labels:
-    app: video-platform-demo
+    app: video-vault-demo
 spec:
   # A crash restarts the supervisor; a stop (or a reboot) does not bring the demo back.
   restartPolicy: OnFailure
   terminationGracePeriodSeconds: 60
   containers:
-    - name: platform
-      image: localhost/video-platform-demo:latest
+    - name: services
+      image: localhost/video-vault-demo:latest
       env:
         # Extra names or addresses for the certificate, e.g. the PC's LAN address so a
         # phone can open the website (comma-separated; read when the certificate is made).
@@ -56,6 +56,6 @@ spec:
   volumes:
     - name: state
       persistentVolumeClaim:
-        claimName: video-platform-demo
+        claimName: video-vault-demo
     # - name: media
     #   hostPath: { path: /home/you/Videos/tennis, type: Directory }

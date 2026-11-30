@@ -42,7 +42,7 @@ def declare(registry, team, device):
                          bundleIds=[bundle] + [bundle + '.' + suffix for suffix in extensions], inputs=inputs,
                          build=['/usr/bin/python3', engine + 'scripts/build-app.py'] + (['--registry', '.'] if engine else []) + [key],
                          environment={'DEVELOPMENT_TEAM': team, 'SIGNING_DEVICE': device}))
-    return dict(repo=registry.get('repo', 'video-platform-apps'), apps=apps)
+    return dict(repo=registry.get('repo', 'video-vault-apps'), apps=apps)
 
 
 if __name__ == '__main__':

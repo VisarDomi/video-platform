@@ -8,7 +8,7 @@ setting is reconsidered.
 ## Configuration
 
 - GPU: NVIDIA GeForce RTX 3060, 12,288 MiB (about 880 MiB used by other desktop processes)
-- llama.cpp fork: `VisarDomi/llama.cpp` branch `video-platform-fps`, commit
+- llama.cpp fork: `VisarDomi/llama.cpp` branch `video-vault-fps`, commit
   `7ace165e3368b58ef3b8cd713065fba166c988d2` (pinned in
   `runtime/llama-cpp.lock.json`; adds the per-request `input_video.fps`)
 - Model: a Q8_0 GGUF of Gemma 4 E4B, named by the content profile (7.5 GiB on disk)

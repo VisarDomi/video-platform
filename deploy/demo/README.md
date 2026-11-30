@@ -15,7 +15,7 @@ describes, uploads and verifies the offsite copy.
 npm run demo          # deploy/demo/demo.sh start: a fresh demo (the image rebuilt when the sources changed)
 npm run demo:down     # deploy/demo/demo.sh stop: stopped, and everything it made deleted
 deploy/demo/demo.sh status
-podman logs -f video-platform-demo-platform
+podman logs -f video-vault-demo-services
 ```
 
 | On the host | What |
@@ -28,7 +28,7 @@ podman logs -f video-platform-demo-platform
 
 Inside the pod every service keeps its usual port; the host sees them 20000 higher, so the
 demo never meets a deployment on the same machine. Nothing is shared with the host but the
-published ports and the `video-platform-demo` volume.
+published ports and the `video-vault-demo` volume.
 
 ## What runs
 
@@ -53,7 +53,7 @@ supervisor keeps all of each finished recording five minutes after it appears, t
 server's API as a cut that keeps every segment does (`DEMO_AUTO_SAVE_MINUTES`;
 `DEMO_AUTO_SAVE=0` leaves the choice to you, on the website or the phone).
 
-Settings, in `video-platform-demo.yaml`:
+Settings, in `video-vault-demo.yaml`:
 
 - `DEMO_DESTINATION`: `form-host` (default) or `api-host`.
 - `DEMO_CERT_HOSTS`: more names or addresses for the certificate, e.g. the PC's LAN address
@@ -66,7 +66,7 @@ Settings, in `video-platform-demo.yaml`:
 
 ## On demand
 
-The demo runs when you need it, to show or record the platform, and not otherwise. Each
+The demo runs when you need it, to show or record Video Vault, and not otherwise. Each
 backed-up stream writes about 1 GB an hour; the lists start with live players, so the first
 hour writes the most (8 streams at once, about 9 GB), and later about 2 to 3 GB an hour. It
 converts on two CPUs, far slower than it records, so a demo left on would fill the disk. Only
@@ -79,13 +79,13 @@ about 7% of a core with 8 backups running and nothing with none. `deploy/demo/de
   hours (default 8; `--hours 0` never), a transient systemd timer.
 - `stop` stops the pod (SIGTERM: the supervisor ends the worker first and the simulator last,
   within 60 s) and deletes its volume and the timer. Nothing of the demo is left.
-- `install` adds `video-platform-demo-cleanup.service`, which runs `stop` at every boot: a
+- `install` adds `video-vault-demo-cleanup.service`, which runs `stop` at every boot: a
   demo cut off by a power loss or a reboot never comes back by itself (the pod's restart policy
   is OnFailure, which Podman does not restart at boot) and its data is removed. It also links
   `video-demo` into `~/.local/bin`.
 
 A deployment's own settings live in a folder the script mounts read-only at `/demo-config`
-(`~/.config/video-platform-demo`, or `$DEMO_CONFIG_DIR`): `cert.pem` and `key.pem`, a certificate
+(`~/.config/video-vault-demo`, or `$DEMO_CONFIG_DIR`): `cert.pem` and `key.pem`, a certificate
 its phones already trust, naming `127.0.0.1` and `localhost` (the services inside the pod use
 them) and the address phones open, with its issuing CA appended to `cert.pem`; and
 `<site>-phone-key` files, the keys its live apps were built with (`apps/ios`). The demo copies

@@ -3,7 +3,7 @@
 
 Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools):
 
-    mac-workload simulator --device UUID --app video-platform -- \\
+    mac-workload simulator --device UUID --app video-vault -- \\
         /usr/bin/python3 check-live.py --device UUID --app Baseline.app --out DIR [--cert PEM]
 
 The app's PC (Info.plist PCServer) and live site (LiveSite) must answer on the Mac, e.g. the demo

@@ -1,5 +1,5 @@
 {
-    "name": "video-platform",
+    "name": "video-vault",
     "version": "1.0.0",
     "license": "MIT",
     "private": true,
@@ -30,7 +30,7 @@
         "e2e:pipeline": "node e2e/pipeline.e2e.mjs",
         "e2e:uplink": "node e2e/uplink.e2e.mjs",
         "e2e:file-host": "node e2e/file-host.e2e.mjs",
-        "demo:build": "podman build -t localhost/video-platform-demo:latest -f deploy/demo/Containerfile .",
+        "demo:build": "podman build -t localhost/video-vault-demo:latest -f deploy/demo/Containerfile .",
         "demo": "bash deploy/demo/demo.sh start",
         "demo:down": "bash deploy/demo/demo.sh stop",
         "start": "npm run start:auth && npm run start:downloader && npm run start:server",

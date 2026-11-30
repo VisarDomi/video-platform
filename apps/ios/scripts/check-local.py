@@ -4,7 +4,7 @@ iPhone, against a real server.
 
 Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools):
 
-    mac-workload simulator --device UUID --app video-platform -- \\
+    mac-workload simulator --device UUID --app video-vault -- \\
         /usr/bin/python3 check-local.py --device UUID --app BaselineLocal.app --out DIR [--cert PEM]
 
 The app's server (Info.plist StartURL: the PC's server, https://localhost:29999, or for original

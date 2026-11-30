@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The demo: the whole platform against the simulator, in one process tree. It runs as the
+// The demo: all of Video Vault against the simulator, in one process tree. It runs as the
 // entrypoint of the demo image (deploy/demo/Containerfile), where every service keeps its
 // own ports and paths inside the pod, and everything it keeps lives under $HOME (the pod's
 // volume): media, certificates, configuration, recordings, the ledger.
@@ -108,7 +108,7 @@ function certificate() {
     const names = ['IP:127.0.0.1', 'DNS:localhost', ...hosts.map((host) => (/^[\d.]+$|:/.test(host) ? `IP:${host}` : `DNS:${host}`))];
     say(`making the demo's certificate for ${names.join(', ')}`);
     execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '825',
-        '-subj', '/CN=video-platform demo', '-addext', `subjectAltName=${names.join(',')}`, '-addext', 'basicConstraints=critical,CA:TRUE',
+        '-subj', '/CN=Video Vault demo', '-addext', `subjectAltName=${names.join(',')}`, '-addext', 'basicConstraints=critical,CA:TRUE',
         '-keyout', `${key}.tmp`, '-out', `${cert}.tmp`], { stdio: 'ignore' });
     renameSync(`${key}.tmp`, key);
     renameSync(`${cert}.tmp`, cert);

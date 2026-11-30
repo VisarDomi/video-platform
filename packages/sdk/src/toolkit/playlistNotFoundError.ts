@@ -1,4 +1,4 @@
-const BRAND = Symbol.for("video-platform.sdk.PlaylistNotFoundError");
+const BRAND = Symbol.for("video-vault.sdk.PlaylistNotFoundError");
 
 // Thrown by a download session's fetchPlaylist when the site answers that the live
 // playlist is gone (for a site where that means the broadcast ended). The core then ends

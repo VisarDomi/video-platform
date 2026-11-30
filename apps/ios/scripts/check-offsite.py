@@ -4,7 +4,7 @@ destination.
 
 Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools):
 
-    mac-workload simulator --device UUID --app video-platform -- \\
+    mac-workload simulator --device UUID --app video-vault -- \\
         /usr/bin/python3 check-offsite.py --device UUID --app Offsite.app --out DIR [--cert PEM]
 
 The app's PC (Info.plist PCServer) and its destinations (Destinations) must answer on the Mac,

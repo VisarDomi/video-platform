@@ -1,7 +1,7 @@
 #!/bin/bash
-# The demo on demand: start it before you show or record the platform, stop it when you are
+# The demo on demand: start it before you show or record Video Vault, stop it when you are
 # done. Stopping deletes everything the demo made; so does the next boot after a power cut, so a
-# demo never comes back by itself and never piles up recordings (it records about 2.7 GB an hour).
+# demo never comes back by itself and never piles up backups (about 1 GB an hour per backed-up stream).
 #
 #   deploy/demo/demo.sh start [--hours N]   a fresh demo (the image rebuilt when the sources
 #                                           changed); it stops itself after N hours (default 8)
@@ -11,17 +11,17 @@
 #                                           ~/.local/bin
 #
 # A deployment's own settings come from a folder mounted read-only into the pod (default
-# ~/.config/video-platform-demo, or $DEMO_CONFIG_DIR): cert.pem and key.pem, a certificate its
+# ~/.config/video-vault-demo, or $DEMO_CONFIG_DIR): cert.pem and key.pem, a certificate its
 # phones already trust (with 127.0.0.1 and localhost among its names: the services inside the
 # pod use them), and <site>-phone-key files, the keys its live apps were built with. Without the
 # folder the demo makes its own certificate and keys.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-config=${DEMO_CONFIG_DIR:-$HOME/.config/video-platform-demo}
-image=localhost/video-platform-demo:latest
-pod=video-platform-demo
-autostop=video-platform-demo-autostop
+config=${DEMO_CONFIG_DIR:-$HOME/.config/video-vault-demo}
+image=localhost/video-vault-demo:latest
+pod=video-vault-demo
+autostop=video-vault-demo-autostop
 
 say() { printf '%s\n' "$*"; }
 
@@ -32,8 +32,8 @@ stop() {
     # last lines are kept, so a stop can be checked afterwards.
     if podman pod exists "$pod" 2>/dev/null; then
         podman pod stop -t 60 "$pod" >/dev/null 2>&1 || true
-        mkdir -p "$HOME/.local/state/video-platform-demo"
-        podman logs --tail 40 "$pod-platform" > "$HOME/.local/state/video-platform-demo/last-stop.log" 2>&1 || true
+        mkdir -p "$HOME/.local/state/video-vault-demo"
+        podman logs --tail 40 "$pod-services" > "$HOME/.local/state/video-vault-demo/last-stop.log" 2>&1 || true
     fi
     podman pod rm -f "$pod" >/dev/null 2>&1 || true
     podman volume rm -f "$pod" >/dev/null 2>&1 || true
@@ -58,7 +58,7 @@ build() {
 # The pod's YAML, with the deployment's settings folder mounted when there is one.
 pod_yaml() {
     local out=$1
-    python3 - "$here/video-platform-demo.yaml" "$out" "$config" <<'PY'
+    python3 - "$here/video-vault-demo.yaml" "$out" "$config" <<'PY'
 import sys
 source, target, config = sys.argv[1:]
 text = open(source).read()
@@ -92,7 +92,7 @@ start() {
     rm -f "$yaml"
     if [ "$hours" -gt 0 ]; then
         systemd-run --user --quiet --unit="$autostop" --on-active="${hours}h" \
-            --description="Stop the video platform demo" "$here/demo.sh" stop
+            --description="Stop the Video Vault demo" "$here/demo.sh" stop
     fi
     say "Demo starting (fresh): the website https://localhost:29999, the dashboard https://localhost:28791."
     [ "$hours" -gt 0 ] && say "It stops itself in $hours h; deploy/demo/demo.sh stop ends it earlier."
@@ -113,9 +113,9 @@ status() {
 
 install() {
     mkdir -p "$HOME/.config/systemd/user" "$HOME/.local/bin"
-    cat > "$HOME/.config/systemd/user/video-platform-demo-cleanup.service" <<EOF
+    cat > "$HOME/.config/systemd/user/video-vault-demo-cleanup.service" <<EOF
 [Unit]
-Description=Remove a video platform demo left over by a power cut or a reboot
+Description=Remove a Video Vault demo left over by a power cut or a reboot
 After=default.target
 
 [Service]
@@ -126,9 +126,9 @@ ExecStart=$here/demo.sh stop
 WantedBy=default.target
 EOF
     systemctl --user daemon-reload
-    systemctl --user enable video-platform-demo-cleanup.service >/dev/null 2>&1
+    systemctl --user enable video-vault-demo-cleanup.service >/dev/null 2>&1
     ln -sfn "$here/demo.sh" "$HOME/.local/bin/video-demo"
-    say "Installed: video-platform-demo-cleanup.service (at every boot) and ~/.local/bin/video-demo"
+    say "Installed: video-vault-demo-cleanup.service (at every boot) and ~/.local/bin/video-demo"
 }
 
 case "${1:-status}" in

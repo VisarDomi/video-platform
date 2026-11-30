@@ -1,6 +1,6 @@
 {
     "plugins": ["Providers/live", "Providers/offsite"],
-    "bundlePrefix": "com.example.videoplatform",
+    "bundlePrefix": "com.example.videovault",
     "pcServer": "https://localhost:29999",
     "pcAwayServer": "",
     "fileServer": "https://localhost:29998",

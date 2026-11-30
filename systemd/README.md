@@ -2,7 +2,7 @@
 
 The core's user units: the server, downloader, auth daemon, pipeline worker and its
 dashboard, the Xvfb display and the processing slice that bounds conversion work. They
-are templates (`{{HOME}}` is the user's home) installed into `~/.config/systemd/user` by
+are templates (`{{REPO}}` is this checkout, `{{HOME}}` the user's home) installed into `~/.config/systemd/user` by
 
 ```sh
 npm run systemd:check   # does the installed configuration match?

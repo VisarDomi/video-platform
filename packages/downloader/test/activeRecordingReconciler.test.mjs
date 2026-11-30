@@ -8,7 +8,7 @@ import { ActiveRecordingReconciler } from "../dist/services/common/activeRecordi
 import { formatSegmentName } from "../dist/services/download/segmentIdentity.js";
 
 async function fixture(t, activeSegmentPaths = () => new Set()) {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-active-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-active-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const finalizedRoot = path.join(root, "live-b", "downloader");
     const activeRoot = path.join(finalizedRoot, ".active");
@@ -172,7 +172,7 @@ function runningSessions(listed) {
             : [{ streamerId: "40000004", hasMedia: false }],
         async finalizeStreamer(id) { finalized.push(id); return true; },
     };
-    const reconciler = new ActiveRecordingReconciler("live-c", manager, () => null, path.join(os.tmpdir(), "video-platform-no-active-root"));
+    const reconciler = new ActiveRecordingReconciler("live-c", manager, () => null, path.join(os.tmpdir(), "video-vault-no-active-root"));
     return { reconciler, finalized };
 }
 

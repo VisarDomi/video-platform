@@ -57,8 +57,9 @@ if (arguments_.length > 0) {
 }
 const targetRoot = path.join(homeDirectory, ".config", "systemd", "user");
 
+// {{REPO}} is this checkout (where the units' commands live), {{HOME}} the user's home.
 function renderTemplate(content, relativePath) {
-    const rendered = content.toString("utf8").replaceAll("{{HOME}}", homeDirectory);
+    const rendered = content.toString("utf8").replaceAll("{{REPO}}", repositoryRoot).replaceAll("{{HOME}}", homeDirectory);
     const unresolved = rendered.match(/\{\{[A-Z][A-Z0-9_]*\}\}/g);
     if (unresolved) {
         throw new Error(`${relativePath} has unresolved parameters: ${[...new Set(unresolved)].join(", ")}`);
@@ -75,12 +76,21 @@ async function readIfPresent(filePath) {
     }
 }
 
+// Temporary file, fsync, rename, directory fsync: a power cut leaves the old unit or the new.
 async function installAtomic(content, targetPath) {
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
     const temporaryPath = `${targetPath}.${randomUUID()}.tmp`;
     try {
-        await fs.writeFile(temporaryPath, content, { mode: 0o644 });
+        const file = await fs.open(temporaryPath, "w", 0o644);
+        try {
+            await file.writeFile(content);
+            await file.sync();
+        } finally {
+            await file.close();
+        }
         await fs.rename(temporaryPath, targetPath);
+        const directory = await fs.open(path.dirname(targetPath), "r");
+        try { await directory.sync(); } finally { await directory.close(); }
     } finally {
         await fs.unlink(temporaryPath).catch(() => undefined);
     }
@@ -99,7 +109,7 @@ for (const [relativePath, sourcePath] of managedFiles) {
 
 if (mode === "--check") {
     if (mismatches.length === 0) {
-        console.log("Installed video-platform systemd configuration matches the repository.");
+        console.log("Installed Video Vault systemd configuration matches the repository.");
     } else {
         console.error(`Systemd configuration differs: ${mismatches.join(", ")}`);
         process.exitCode = 1;

@@ -83,7 +83,7 @@ interrupted transfers only on proof that the entity is the same.
 
 ## Crash safety
 
-The platform runs unattended on one PC, so a power cut can come at any instant. The rules:
+Video Vault runs unattended on one PC, so a power cut can come at any instant. The rules:
 
 - **Every durable file write** is a temporary file, fsync, rename, then fsync of the
   directory (`writeFileDurably` in `packages/sdk`). A reader sees the old file or the new
@@ -148,7 +148,7 @@ The decisions that cost something if they are wrong are taken only on proof:
 | Second uplink | `npm run e2e:uplink` | conversion ahead of a spent allowance, a carrier pulled mid-copy and repaired, the real runner refusing the wrong network, killed before and after the creation boundary, every recording uploaded exactly once from the other network and verified, the drive cleaned at home |
 | File host | `npm run e2e:file-host` | the queue service against the simulated file host: an off-site redirect refused, a dropped transfer resumed, the service killed mid-transfer and resumed from fsynced bytes |
 | Power cuts | `deploy/vm/harness run` | the durability rules under real resets |
-| Everything at once | `npm run demo` | the whole platform in a Podman pod against the simulator |
+| Everything at once | `npm run demo` | all of Video Vault in a Podman pod against the simulator |
 
 The simulator logs everything it served (`truth.jsonl`), and its checker compares a
 recording folder with that log: every segment exact, every miss and skip accounted for, so

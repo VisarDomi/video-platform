@@ -50,7 +50,7 @@ test("a missing playlist is recognized by brand, also from another copy of the c
     assert.equal(error.message, "Playlist returned HTTP 404: https://cdn.example.test/live.m3u8");
     assert.equal(error.url, "https://cdn.example.test/live.m3u8");
     // A plug-in built against another copy of the SDK throws its own class.
-    const brand = Symbol.for("video-platform.sdk.PlaylistNotFoundError");
+    const brand = Symbol.for("video-vault.sdk.PlaylistNotFoundError");
     const foreign = Object.defineProperty(new Error("x"), brand, { value: true });
     assert.ok(foreign instanceof PlaylistNotFoundError);
     assert.ok(!(new Error("x") instanceof PlaylistNotFoundError));

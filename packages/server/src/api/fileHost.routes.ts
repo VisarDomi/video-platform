@@ -7,7 +7,7 @@ export function createFileHostRoutes(queue: FileHostDownloads) {
     const router = Router();
     router.get(`/api/${id}/health`, async (_req, res) => {
         res.set("Cache-Control", "no-store");
-        try { await queue.get(""); res.json({ service: `video-platform-${id}`, version: 1 }); }
+        try { await queue.get(""); res.json({ service: `video-vault-${id}`, version: 1 }); }
         catch { res.status(503).json({ error: `${label} queue unavailable` }); }
     });
     router.post(`/api/${id}/downloads`, async (req, res) => {

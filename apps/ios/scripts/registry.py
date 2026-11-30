@@ -10,7 +10,7 @@ keys and a link `engine` to this folder, and builds it with `--registry`:
 apps.json:
 
     {"plugins": ["Providers/live"],                    # plug-in folders, relative to the registry
-     "bundlePrefix": "com.example.videoplatform",      # with an app's bundleSuffix (or its bundleId)
+     "bundlePrefix": "com.example.videovault",      # with an app's bundleSuffix (or its bundleId)
      "pcServer": "https://localhost:29999", "pcAwayServer": "",
      "fileServer": "https://localhost:29998",          # the PC's file-host service (original files)
      "listNames": {"ts-live": "Baseline"},             # each download list's name (+/- button)
@@ -58,7 +58,7 @@ class Registry:
 
     def bundle_id(self, key):
         config = self.apps[key]
-        return config.get('bundleId') or self.get('bundlePrefix', 'com.example.videoplatform') + '.' + config['bundleSuffix']
+        return config.get('bundleId') or self.get('bundlePrefix', 'com.example.videovault') + '.' + config['bundleSuffix']
 
     def signing_name(self, key):
         return key if self.apps[key].get('native') else key + self.get('localSuffix', '')

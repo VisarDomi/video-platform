@@ -47,7 +47,7 @@ test("the short-lived percent-encoded format remains readable for migration", ()
 });
 
 test("resume skips overlap using the persisted HLS media sequence tail", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-playlist-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-playlist-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "broadcast-abc";
     const names = [
@@ -82,7 +82,7 @@ test("resume skips overlap using the persisted HLS media sequence tail", async (
 });
 
 async function liveCapture(t, recordingId) {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-restart-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-restart-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const disk = new DiskSession("alias", { update() {} }, async () => root);
     const manager = new PlaylistManager(disk, recordingId);
@@ -143,7 +143,7 @@ test("a stale window slightly below the baseline is still deduplicated, not a re
 });
 
 test("resume after a committed restart takes the playlist tail, not the maximum", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-resume-restart-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-resume-restart-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "live-b-start";
     const entries = [[0, 1110], [1, 1111], [2, 1112], [3, 1], [4, 2], [5, 3]];
@@ -171,7 +171,7 @@ test("resume after a committed restart takes the playlist tail, not the maximum"
 });
 
 test("an HLS window overlapping by more than ten segments downloads only its new edge", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-long-overlap-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-long-overlap-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "live-b-start";
     const disk = new DiskSession("alias", { update() {} }, async () => root);
@@ -198,7 +198,7 @@ test("an HLS window overlapping by more than ten segments downloads only its new
 });
 
 test("a reset URI remains new when its HLS media sequence is monotonic", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-uri-reset-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-uri-reset-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "live-b-start";
     const disk = new DiskSession("alias", { update() {} }, async () => root);
@@ -224,7 +224,7 @@ test("a reset URI remains new when its HLS media sequence is monotonic", async (
 });
 
 test("resume drops a torn playlist tail, re-appends the written media, and never reuses its local number", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-torn-playlist-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-torn-playlist-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "stream";
     const referenced = formatSegmentName(0, recordingId, 10);
@@ -262,7 +262,7 @@ test("resume drops a torn playlist tail, re-appends the written media, and never
 });
 
 test("resume cannot publish readable orphan bytes when their durability barrier fails", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-orphan-flush-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-orphan-flush-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const first = formatSegmentName(0, "stream", 10), orphan = formatSegmentName(1, "stream", 11);
     await writeFile(path.join(root, first), "committed media");
@@ -280,7 +280,7 @@ test("resume cannot publish readable orphan bytes when their durability barrier 
 });
 
 test("resume keeps unreferenced media that is empty, unreadable, or older than the tail on disk without re-appending", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-orphans-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-orphans-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "stream";
     const files = {
@@ -311,7 +311,7 @@ test("resume keeps unreferenced media that is empty, unreadable, or older than t
 });
 
 test("fMP4 media written after a buffered map change is re-appended under its own map", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-fmp4-orphan-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-fmp4-orphan-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "live-c-epoch";
     for (const name of ["init.mp4", "init_2.mp4", formatSegmentName(0, recordingId, 40),
@@ -332,7 +332,7 @@ test("fMP4 media written after a buffered map change is re-appended under its ow
 });
 
 test("resume after first media write advances beyond the unreferenced local number", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-first-write-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-first-write-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "first-write";
     await writeFile(path.join(root, formatSegmentName(0, recordingId, 50)), "power-loss-orphan");
@@ -352,7 +352,7 @@ test("resume after first media write advances beyond the unreferenced local numb
 });
 
 test("fMP4 resume publishes one discontinuity and a fresh non-overwriting map", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-fmp4-resume-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-fmp4-resume-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "public-epoch";
     const first = formatSegmentName(0, recordingId, 40);
@@ -409,7 +409,7 @@ async function powerLossRecording(root, recordingId) {
 }
 
 test("resume drops tail entries whose media never reached the disk and keeps the files", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-empty-tail-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-empty-tail-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "power-loss";
     const names = await powerLossRecording(root, recordingId);
@@ -430,7 +430,7 @@ test("resume drops tail entries whose media never reached the disk and keeps the
 });
 
 test("finalizing an interrupted recording drops the empty tail and the NUL bytes", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-inactive-tail-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-inactive-tail-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "power-loss";
     const activePath = path.join(root, ".active", "2026-10-11 111849 alias");
@@ -444,7 +444,7 @@ test("finalizing an interrupted recording drops the empty tail and the NUL bytes
 });
 
 test("a recording whose every entry lost its media keeps only the playlist header", async (t) => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "video-platform-all-empty-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "video-vault-all-empty-"));
     t.after(() => import("node:fs/promises").then(({ rm }) => rm(root, { recursive: true, force: true })));
     const recordingId = "power-loss";
     const name = formatSegmentName(0, recordingId, 20);

@@ -1,5 +1,5 @@
 # The demo image: the whole platform and its simulator, built from this repository.
-#   podman build -t localhost/video-platform-demo:latest -f deploy/demo/Containerfile .
+#   podman build -t localhost/video-vault-demo:latest -f deploy/demo/Containerfile .
 # The build context is the repository; .containerignore keeps out private/ (a deployment's
 # own code never enters an image), installed modules and build output.
 FROM docker.io/library/node:22-trixie-slim

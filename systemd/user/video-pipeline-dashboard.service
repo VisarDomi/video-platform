@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 "{{HOME}}/Documents/work/video/video-platform/packages/pipeline/dashboard/server.py"
+ExecStart=/usr/bin/python3 "{{REPO}}/packages/pipeline/dashboard/server.py"
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes

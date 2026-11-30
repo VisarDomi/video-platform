@@ -125,7 +125,7 @@ const fingerprint = source.dirty ? dirtyFingerprint(source.sourceDirectory) : nu
 const runtimeId = `${source.commit.slice(0, 12)}${fingerprint ? `-dirty-${fingerprint}` : ""}`;
 const buildDirectory = options.buildDirectory
     ? path.resolve(options.buildDirectory)
-    : path.join(source.sourceDirectory, "build-video-platform");
+    : path.join(source.sourceDirectory, "build-video-vault");
 const buildEnvironment = {
     ...process.env,
     CCACHE_BASEDIR: source.sourceDirectory,
