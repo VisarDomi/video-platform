@@ -3,6 +3,9 @@
 // by the plug-in's extension.json), for the PC and the app its "extensions" block names:
 //
 //   { "extensions": { "pc": "https://192.168.1.10", "hostApp": "Live" }, "sites": [ ... ] }
+//
+// "ports" ({"lists": 9999, "files": 9998}, the defaults) names the PC's ports when they differ,
+// e.g. the demo pod's, published 20000 higher.
 import { build } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -19,9 +22,10 @@ const sitesFile = process.env.VIDEO_SITES_FILE
     ?? join(process.env.VIDEO_SERVICES_DATA_ROOT ?? join(os.homedir(), '.local', 'share', 'video-services'), 'sites.json');
 const text = await readFile(sitesFile, 'utf8');
 // The deployment: the PC the extensions talk to (its server on :9999, its file hosts on
-// :9998), and the app that hosts them.
+// :9998, unless "ports" says otherwise), and the app that hosts them.
 const settings = JSON.parse(text).extensions ?? {};
 const PC = settings.pc, HOST_APP = settings.hostApp;
+const PORTS = { lists: 9999, files: 9998, ...(settings.ports ?? {}) };
 
 async function specOf(entry, kind) {
     const directory = dirname(require.resolve(`${entry.plugin}/package.json`));
@@ -69,12 +73,15 @@ const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys
 if (names.length && (typeof PC !== 'string' || !/^https:\/\/[^/:]+$/.test(PC) || typeof HOST_APP !== 'string' || !HOST_APP)) {
     throw new Error(`${sitesFile}: "extensions" must name the PC ("pc": "https://<address>") and the hosting app ("hostApp")`);
 }
+if (!Object.values(PORTS).every((port) => Number.isInteger(port) && port > 0 && port < 65536)) {
+    throw new Error(`${sitesFile}: "extensions"."ports" must give the PC's ports, e.g. {"lists": 9999, "files": 9998}`);
+}
 for (const key of names) {
     const extension = EXTENSIONS[key];
     if (!extension) throw new Error(`Usage: node scripts/build.mjs [${Object.keys(EXTENSIONS).join('|')}]`);
     // A file host's extension sends pages to the PC's file-host service; a bar edits a list.
     const sendToPc = extension.kind === 'send-to-pc';
-    const server = `${PC}:${sendToPc ? 9998 : 9999}`;
+    const server = `${PC}:${sendToPc ? PORTS.files : PORTS.lists}`;
     const out = resolve(root, '../../dist/extension', key);
     await mkdir(out, { recursive: true });
     const common = { bundle: true, minify: true, format: 'iife', target: 'safari17', logLevel: 'warning', loader: { '.css': 'text' } };

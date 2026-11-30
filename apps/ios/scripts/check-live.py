@@ -4,7 +4,7 @@
 Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools):
 
     mac-workload simulator --device UUID --app video-platform -- \\
-        /usr/bin/python3 check-live.py --device UUID --app Wimbledon.app --out DIR [--cert PEM]
+        /usr/bin/python3 check-live.py --device UUID --app Baseline.app --out DIR [--cert PEM]
 
 The app's PC (Info.plist PCServer) and live site (LiveSite) must answer on the Mac, e.g. the demo
 pod forwarded from the PC, and the app must carry the PC's phone key (apps.local.json

@@ -10,10 +10,11 @@ import { PORT, FRONTEND_DIST_PATH, FINALIZATION_DB_PATH, configureProviders } fr
 import videoApiRouter from "./api/video.routes.js";
 import hlsRouter from "./api/hls.routes.js";
 import { createListRoutes } from "./api/providers/list-routes.js";
-import { createPhoneSessionRoutes, phoneSessionDependencies } from "./api/providers/phone-session.routes.js";
+import { createPhoneSessionRoutes, destinationPhoneSessionDependencies, phoneSessionDependencies } from "./api/providers/phone-session.routes.js";
 import { createSharedSessionRoutes, sharedSessionDependencies } from "./api/providers/shared-session.routes.js";
 import { createSitesRoutes } from "./api/sites.routes.js";
 import { startAliasRefresh } from "./services/aliasRefreshService.js";
+import { destinationStateDir } from "shared";
 import { captureSiteIds, loadServerDestinations, loadServerSites } from "./sites.js";
 import { startMediaIntegrityFinalizer } from "./services/hls/mediaIntegrityFinalizer.js";
 import { withCheckpointStore } from "./services/hls/finalizationCheckpointStore.js";
@@ -89,12 +90,21 @@ async function startServer() {
     app.use("/", createPhoneSessionRoutes(site,
       phoneSessionDependencies(site, { provisionDevice, acknowledgeDevice }, authSites[0].id)));
   }
-  // /api/<destination>/shared-session for destinations that share one session with a companion device.
+  // /api/<destination>/shared-session for destinations that share one session with a companion
+  // device (read from the destination's state folder, beside the pipeline's ledger), and
+  // /api/<destination>/phone-session for destinations that sign a phone in with its own.
   for (const destination of await loadServerDestinations()) {
     const read = destination.plugin.readSharedSession?.bind(destination.plugin);
-    if (!read) continue;
-    app.use("/", createSharedSessionRoutes(destination.id,
-      sharedSessionDependencies(destination.id, () => read(destination.config))));
+    if (read) {
+      const stateDir = destinationStateDir(destination.id);
+      app.use("/", createSharedSessionRoutes(destination.id,
+        sharedSessionDependencies(destination.id, () => read(destination.config, stateDir))));
+    }
+    const provisionDevice = destination.plugin.provisionDevice?.bind(destination.plugin);
+    if (provisionDevice) {
+      app.use("/", createPhoneSessionRoutes({ id: destination.id, label: destination.id },
+        destinationPhoneSessionDependencies({ id: destination.id, label: destination.id }, { provisionDevice }, destination.config)));
+    }
   }
   app.use("/api", videoApiRouter);
   app.use("/", hlsRouter);

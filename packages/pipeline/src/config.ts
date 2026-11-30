@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseSitesFile, parseUplink, type UplinkSetting } from "sdk";
-import { providerFolders, sitesFilePath, systemBrowserPath } from "shared";
+import { pipelineDatabasePath, providerFolders, sitesFilePath, systemBrowserPath, uploadProvidersPath } from "shared";
 import type { DiscoveryRoot } from "./discovery/inspectRecording.js";
 import { CURRENT_PRODUCTION_VERSION } from "./domain/productionVersion.js";
 import type { ActiveUploadProvider } from "./config/uploadProviders.js";
@@ -32,8 +32,7 @@ export interface PipelineConfig {
 
 const dataRoot = process.env.VIDEO_SERVICES_DATA_ROOT
     ?? path.join(os.homedir(), ".local", "share", "video-services");
-const databasePath = process.env.VIDEO_PIPELINE_DB
-    ?? path.join(dataRoot, "pipeline", "pipeline.sqlite");
+const databasePath = pipelineDatabasePath();
 // A persistent service owns its own profile, beside its database. General agent
 // browsing must never contend for its singleton lock or cookie-storage backend.
 const browserProfilePath = process.env.VIDEO_PIPELINE_BROWSER_PROFILE
@@ -107,8 +106,7 @@ export const pipelineConfig: PipelineConfig = {
     serverUrl: process.env.VIDEO_SERVER_URL ?? "https://127.0.0.1:9999",
     browserProfilePath,
     chromiumExecutablePath: systemBrowserPath(),
-    credentialsFilePath: process.env.VIDEO_UPLOAD_PROVIDERS_FILE
-        ?? path.join(os.homedir(), ".config", "video-services", "upload-providers.json"),
+    credentialsFilePath: uploadProvidersPath(),
     uploadTimeZone: process.env.VIDEO_PIPELINE_UPLOAD_TIMEZONE ?? "Europe/Tirane",
     cleanupEnabled: process.env.VIDEO_PIPELINE_CLEANUP === "1",
     automaticShortsEnabled: true,

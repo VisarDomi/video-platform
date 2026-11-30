@@ -1,0 +1,12 @@
+{
+    "kind": "send-to-pc",
+    "key": "file-host",
+    "name": "Kitbag to PC",
+    "siteName": "Kitbag",
+    "matches": ["https://localhost/*", "https://127.0.0.1/*"],
+    "contentScripts": [
+        { "path": "/f/*", "runAt": "document_end" }
+    ],
+    "entry": "src/extension/content.ts",
+    "background": "src/extension/background.ts"
+}

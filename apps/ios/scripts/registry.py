@@ -12,12 +12,20 @@ apps.json:
     {"plugins": ["Providers/live"],                    # plug-in folders, relative to the registry
      "bundlePrefix": "com.example.videoplatform",      # with an app's bundleSuffix (or its bundleId)
      "pcServer": "https://localhost:29999", "pcAwayServer": "",
-     "listNames": {"ts-live": "Wimbledon"},            # each download list's name (+/- button)
-     "liveSites": {"ts-live": "https://localhost:28081"}, "phoneKeys": {},
+     "fileServer": "https://localhost:29998",          # the PC's file-host service (original files)
+     "listNames": {"ts-live": "Baseline"},             # each download list's name (+/- button)
+     "liveSites": {"ts-live": "https://localhost:28081"},
+     "destinations": {"form-host": "https://localhost:28085"},  # where the phone reaches each upload destination
+     "phoneKeys": {},                                  # the PC's phone sign-in key of a site or destination
      "localSuffix": "",                                # renewal name of a local app: key + this
      "apps": {"live-a-local": {"name": "...", "product": "...", "bundleSuffix": "...", "provider": "ts-live",
                                "native": "live", "live": true, "mediaKind": "hls", "build": "1",
-                               "url": "...", "extensions": [], "webExtensions": {}, "keys": {}, "overrides": ""}}}
+                               "url": "...", "destinations": false, "extensions": [], "webExtensions": {},
+                               "keys": {}, "overrides": ""}}}
+
+An app with `destinations` gets the destinations and their phone keys (an offsite browser).
+`webExtensions` names each hosted Safari extension's display name and the extension it is built
+from (packages/live-extensions); scripts/stage-extensions.py stages them into build/<app>/.
 
 apps.local.json may set any top-level value (a deployment's addresses, prefix and phone keys).
 An app with `overrides` names a folder with its own engine overrides and generator

@@ -1,30 +1,54 @@
 # iPhone apps
 
-One engine builds every app: native lists with a native viewer over them, playing the PC's
-recordings, a file host's original files or a site's own streams. No app shows a website.
+One engine builds every app of Video Vault, a self-hosted backup for live video: native lists
+with a native viewer over them, playing the PC's backups, a file host's original files, a site's
+own streams or the offsite copies on the video host. No app shows a website.
 
 | Folder | What it is |
 |---|---|
 | `App/` | The engine: lists, the viewer and its players, the PC's recordings library, the PC's download lists, state machines, simulator walk-throughs |
-| `Providers/<name>/` | A provider plug-in: a site's own list (and anything it needs), named in its `plugin.json` |
+| `Providers/<name>/` | A provider plug-in: a site's or a destination's own list (and anything it needs), named in its `plugin.json` |
 | `Kit/` | NativeKit, vendored (its canonical copy is in ios-tools `native/Kit`) |
 | `Extension/` | The no-op native side of a hosted Safari web extension |
-| `scripts/` | The generator, the builder, the signing declaration, the walk-throughs and timings |
+| `scripts/` | The generator, the builder, the web extensions' staging, the signing declaration, the walk-throughs and timings |
 | `Tests/` | The engine's logic tests (Swift for Linux) and the provider-pattern checks |
 | `apps.json` | The demo's registry: its apps and plug-ins |
 
-The demo's apps, against the simulated sites (`deploy/demo`):
+The demo's apps, against the simulated tennis broadcasters, file host and video hosts
+(`deploy/demo`):
 
 | App | Key | What it is |
 |---|---|---|
-| Wimbledon local | `live-a-local` | The PC's recordings of the simulated site A (`ts-live`): the list, the viewer (play, scrub, zoom, the next recording), save (✅), cut, return, markers |
-| Wimbledon | `live-a` | Site A itself (`Providers/live`): the followed accounts that are live now, playing with short-lived stream tokens; follow; "+" puts an account on the PC's download list |
+| Baseline local | `live-a-local` | The PC's backups of Baseline (site A, `ts-live`): the list, the viewer (play, scrub, zoom, the next recording), save (✅), cut, return, markers |
+| Netcord local | `live-b-local` | The same for Netcord (site B, `ladder-live`) |
+| Deucecast local | `live-c-local` | The same for Deucecast (site C, `fmp4-live`) |
+| Kitbag local | `files-local` | The original files the PC's file-host queue copied from Kitbag (`file-host`), from the PC's file-host service: played as they are, renamed on the PC (✏️) |
+| Baseline | `live-a` | Baseline itself (`Providers/live`), in two views: the list of followed players who are live now, and the stream, playing with short-lived stream tokens, where "+" puts the player on the PC's Baseline download list (and follow). It hosts three Safari web extensions: **Netcord live** and **Deucecast live** (a download-list bar on a player's page) and **Kitbag to PC** (a file page's Download button sends the file to the PC's file-host queue) |
+| Offsite | `offsite` | The offsite copies (`Providers/offsite`): the videos the pipeline uploaded to the demo's destination, Clipyard (`form-host`) or Reelbase (`api-host`), listed natively, oldest first, and played from the destination. It only shows them: the backups stay on the PC, and nothing deletes one |
 
 The live app's session is the phone's own token family. The first one comes from the PC
 (`LivePCLogin.swift`, the server's `/api/<site>/phone-session`): the PC signs in with its own
 account and asks the site for a family for the phone, hands it over once under a durable
 request ID, and keeps none of it. From then on the phone renews it itself, one refresh at a
 time, saving each rotated refresh token before it uses the new session.
+
+Offsite signs in from the PC too, in whichever way the destination allows
+(`OffsiteSources.swift`). It asks the PC which destination it serves a sign-in for (the PC
+serves one only for the destinations in its sites file, so the demo's `DEMO_DESTINATION`
+decides):
+
+- Clipyard keeps one session per account, so Offsite reads with the PC's own
+  (`GET /api/form-host/shared-session`): in memory only, sent as it came, never replaced by what
+  the site answers, and only on the list pages that leave the session alone. When the site says
+  the session moved on, Offsite pulls the PC's current one; the PC never signs in for it.
+- Reelbase allows several sessions, so the phone gets a token family of its own under the host's
+  public client (`POST /api/api-host/phone-session`, as the live app's), handed over once under a
+  durable request ID and renewed on the phone from then on.
+
+The web extensions are built on the PC by `packages/live-extensions` from the plug-ins'
+`extension.json` and staged with `scripts/stage-extensions.py live-a` (the demo's: the PC at the
+registry's `pcServer` and `fileServer`, the sites on the same machine). They need enabling once in
+Safari's settings.
 
 ## Registries, plug-ins and deployments
 
@@ -52,9 +76,11 @@ compiles the app module once. What tells them apart is the Info.plist the genera
   `ListNames` (the download lists' names for the +/- button);
 - `PCServer` and `PCAwayServer`: the PC on the home network and, optionally, its public address
   for the download lists (`App/PCReach.swift`);
-- `StartURL` (an app's own `url`, else the PC), `LiveSite` and `PhoneKey` (a live site and the
-  PC's key for its phone sign-in), and any `keys` an app names: Info.plist values read from
-  files in the registry folder, never in Git.
+- `StartURL` (an app's own `url`, else the PC: its server for recordings, its file-host service,
+  `fileServer`, for original files), `LiveSite` and `PhoneKey` (a live site and the PC's key for
+  its phone sign-in), `Destinations` and `DestinationKeys` for an app with `destinations` (where
+  the phone reaches each upload destination, and the PC's key for each one's sign-in), and any
+  `keys` an app names: Info.plist values read from files in the registry folder, never in Git.
 
 A plug-in's `plugin.json` names its lists (`"lists": {"live": "LiveListController"}`, a
 `SiteList` that builds itself from the Info.plist) and its simulator checks (`"checks":
@@ -62,7 +88,9 @@ A plug-in's `plugin.json` names its lists (`"lists": {"live": "LiveListControlle
 engine never names a plug-in. Files ending in `Checks.swift` enter only simulator builds. An app
 with `overrides` names a folder with its own generator, builder and engine files of the same
 name (a provider whose playback engine differs, e.g. original 4K files with native decoders).
-An app's Safari web extensions are staged by the deployment in `build/<app>/<extension>/`.
+An app's Safari web extensions (`webExtensions`: each one's name and the extension it is built
+from) are staged in `build/<app>/<extension>/` before a build: `scripts/stage-extensions.py`, with
+the deployment's sites file or, without one, the demo's.
 
 ### The provider pattern
 
@@ -80,13 +108,18 @@ checks stay out of phone builds and that every declared build input exists.
 
 ```json
 {"bundlePrefix": "com.example", "pcServer": "https://192.168.1.10:29999", "pcAwayServer": "",
- "liveSites": {"ts-live": "https://192.168.1.10:28081"}, "phoneKeys": {"ts-live": "<the PC's ts-live-phone-key>"}}
+ "fileServer": "https://192.168.1.10:29998",
+ "liveSites": {"ts-live": "https://192.168.1.10:28081"},
+ "destinations": {"form-host": "https://192.168.1.10:28085", "api-host": "https://192.168.1.10:28086"},
+ "phoneKeys": {"ts-live": "<the PC's ts-live-phone-key>", "form-host": "<...>", "api-host": "<...>"}}
 ```
 
 Without it the apps expect the demo pod (`deploy/demo`) on the same machine: the PC at
-`https://localhost:29999`, site A at `https://localhost:28081`. The phone key is the PC's
-`~/.local/share/video-services/ts-live-phone-key`; for the demo, the `ts-live-phone-key` in its
-settings folder (deploy/demo/README.md, "On demand"), which every fresh start reuses.
+`https://localhost:29999` (its file-host service at `:29998`), site A at `https://localhost:28081`,
+the destinations at `:28085` (form-host) and `:28086` (api-host). A phone key is the PC's
+`~/.local/share/video-services/<site or destination>-phone-key`; for the demo, the
+`<id>-phone-key` files in its settings folder (deploy/demo/README.md, "On demand"), which every
+fresh start reuses: `ts-live` for Baseline, `form-host` and `api-host` for Offsite.
 
 ## Behaviour: native lists with a native player
 
@@ -191,23 +224,28 @@ update it and never change a bundle ID: iOS keys an app's data and logins to it.
 ## Building and checking on a Mac
 
 ```sh
+python3 scripts/stage-extensions.py live-a  # on the PC: the live app's web extensions
 scripts/build-check.sh live-a-local        # an unsigned Debug simulator build (x86_64)
 SIMULATOR=1 python3 scripts/build-app.py live-a-local   # Release, as the walk-throughs use
-python3 scripts/check-local.py --device UUID --app build/DerivedData/Build/Products/Debug-iphonesimulator/WimbledonLocal.app \
+python3 scripts/check-local.py --device UUID --app build/DerivedData/Build/Products/Debug-iphonesimulator/BaselineLocal.app \
     --out /tmp/qa-local --cert demo-cert.pem --save
-python3 scripts/check-live.py --device UUID --app .../Wimbledon.app --out /tmp/qa-live --cert demo-cert.pem
+python3 scripts/check-live.py --device UUID --app .../Baseline.app --out /tmp/qa-live --cert demo-cert.pem
+python3 scripts/check-offsite.py --device UUID --app .../Offsite.app --out /tmp/qa-offsite --cert demo-cert.pem
 ```
 
 The walk-throughs drive a simulator build through its test hooks (`Kit/Sources/KitTestHooks`,
 simulator builds only) and leave a screenshot per step and a `report.json`:
 
-- `check-local.py`: the list matches the server's, the first recording plays, the next one,
-  zoom, back to it highlighted, a recording still being captured plays at its live edge;
-  `--save` saves the first original with ✅ and waits for the server to list it as kept;
-  `--offline` expects the list's failure message with the PC unreachable.
+- `check-local.py`: any local app (recordings or original files): the list matches the
+  server's, the first video plays, the next one, zoom, back to it highlighted, a recording still
+  being captured plays at its live edge; `--save` saves the first original recording with ✅ and
+  waits for the server to list it as kept; `--offline` expects the list's failure message with
+  the PC unreachable.
 - `check-live.py`: from a fresh install the PC signs the phone in, the followed streams list
   and play, playback outlives the stream tokens (about 10 s), the next stream plays, and a
   relaunch shows the kept list at once and refreshes it without the PC.
+- `check-offsite.py`: from a fresh install the PC signs the phone in for its destination, the
+  copies list and the first plays, and a relaunch shows the kept list at once.
 - `check-fluidity.py --bundle ID --rows ...`: opening at a saved position, a +45 s drag, two
   jumps and a swipe, with when the picture and steady playback arrive, the main thread's frame
   gaps and how many players held an item (`App/FluidityChecks.swift`). `pc-mirror.py` stands in
@@ -223,7 +261,8 @@ simulator builds only) and leave a screenshot per step and a `report.json`:
 On the shared old Intel Mac, simulator playback checks decode one stream at a time (the viewer
 parks its neighbours) inside the guard, with no parallel video test. `--cert` adds the demo's
 certificate (it names `localhost`) to the simulator once. A Mac that is not the PC reaches the
-demo through forwarded ports, e.g. `ssh -N -R 29999:127.0.0.1:29999 -R 28081:127.0.0.1:28081 mac`.
+demo through forwarded ports, e.g. `ssh -N -R 29999:127.0.0.1:29999 -R 28081:127.0.0.1:28081 mac`
+(and `29998` for Kitbag local, `28082`–`28086` for the other sites and the destinations).
 
 Known on the Intel Mac's iOS 26.3 simulator: emoji draw as boxed question marks, so the
 overlay's emoji buttons show "?" and come out wider than on a phone. The walk-throughs find the
@@ -234,6 +273,7 @@ buttons by their text; a phone draws them normally.
 `scripts/test.sh` runs the engine's logic tests on the PC (Swift 6.2.4 for Linux through
 `Kit/Linux/swift-env.sh`; the Mac works too): playback intent and seek ownership, the gesture
 and carousel state machines, 8,000 fitted feed frames, the playback policy, where a variant
-change continues, the recordings library and the PC's two addresses; then `Tests/test_*.py`
+change continues, the recordings library, the PC's two addresses and the offsite browser's
+reading of both destinations; then `Tests/test_*.py`
 (the provider pattern and the registry tooling). `scripts/check-local.sh` at the repository
 root runs it when a Swift toolchain is present. A deployment's own test run starts with it.

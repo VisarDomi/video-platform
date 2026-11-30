@@ -128,6 +128,7 @@ export type ApiHostFault =
 
 export interface ApiHostSpec {
     accounts: Array<{ username: string; password: string }>;
+    // A client without a secret is a public one (a phone app's).
     clients: Array<{ clientId: string; clientSecret: string }>;
     accessTokenTtlS?: number;
     rotateRefreshTokens?: boolean;
@@ -236,7 +237,7 @@ const formHost = object({
 
 const apiHost = object({
     accounts: req(list(object({ username: req(str()), password: req(str()) }))),
-    clients: opt(list(object({ clientId: req(id), clientSecret: req(str()) })), [{ clientId: "sim-client", clientSecret: "sim-secret" }]),
+    clients: opt(list(object({ clientId: req(id), clientSecret: opt(str(), "") })), [{ clientId: "sim-client", clientSecret: "sim-secret" }, { clientId: "sim-device" }]),
     accessTokenTtlS: opt(num(1, 86400)),
     rotateRefreshTokens: opt(bool),
     maxBytes: opt(num(1, 2 ** 45, true)),

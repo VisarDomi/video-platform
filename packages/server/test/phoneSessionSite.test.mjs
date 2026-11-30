@@ -2,7 +2,7 @@
 // through the registry, never the auth package's build output by path.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -15,7 +15,7 @@ const accounts = path.join(sandbox, "auth-accounts.json");
 process.env.VIDEO_AUTH_ACCOUNTS_FILE = accounts;
 test.after(() => rm(sandbox, { recursive: true, force: true }));
 
-const { phoneSessionDependencies, phoneKeyPath } = await import("../dist/api/providers/phone-session.routes.js");
+const { destinationPhoneSessionDependencies, phoneSessionDependencies, phoneKeyPath } = await import("../dist/api/providers/phone-session.routes.js");
 
 test("the phone signs in with the site's account, on the Xvfb display, and the handoff is the site's", async (t) => {
     const display = process.env.DISPLAY, browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
@@ -61,4 +61,27 @@ test("the phone signs in with the site's account, on the Xvfb display, and the h
 
     const unknown = phoneSessionDependencies({ id: "live-c", label: "Live C" }, auth, "live-a");
     await assert.rejects(unknown.login("fixture-request-87654321"), /No Live C account is configured/);
+});
+
+test("a destination signs the phone in with its account from the upload credentials, under its own receipt", async () => {
+    const credentials = path.join(sandbox, "upload-providers.json");
+    const calls = [];
+    const plugin = { provisionDevice: async (config, account, requestId) => {
+        calls.push([config.baseUrl, account.email, requestId]);
+        return { cookies: [{ name: "refresh_token", value: "fixture" }] };
+    } };
+    const destination = { id: "api-host", label: "api-host" };
+    const dependencies = destinationPhoneSessionDependencies(destination, plugin, { baseUrl: "https://host.invalid" }, credentials);
+    assert.equal(dependencies.available(), false, "no credentials file: this PC cannot sign a phone in");
+    await writeFile(credentials, JSON.stringify({ version: 1, providers: { "api-host": { username: "coach", password: "pw" } } }));
+    await chmod(credentials, 0o600);
+    assert.equal(dependencies.available(), true);
+    assert.deepEqual(await dependencies.login("fixture-request-24681357"), { cookies: [{ name: "refresh_token", value: "fixture" }] });
+    assert.deepEqual(calls, [["https://host.invalid", "coach", "fixture-request-24681357"]]);
+    dependencies.retain("fixture-request-24681357", { cookies: [] });
+    const receipt = path.join(sandbox, "home", ".local", "share", "video-services", "api-host-phone-handoff.json");
+    assert.equal(JSON.parse(await readFile(receipt, "utf8")).id, "fixture-request-24681357");
+    await dependencies.acknowledge("fixture-request-24681357");
+    assert.equal(existsSync(receipt), false);
+    assert.equal(phoneKeyPath(destination), path.join(sandbox, "home", ".local", "share", "video-services", "api-host-phone-key"));
 });

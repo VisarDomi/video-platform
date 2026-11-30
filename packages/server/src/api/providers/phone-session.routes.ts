@@ -3,16 +3,17 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { Router, json, type Request } from "express";
-import { syncDirectory, type SiteAccount, type SiteAuth } from "sdk";
-import { authAccountsPath } from "shared";
+import { syncDirectory, type DestinationPlugin, type SiteAccount, type SiteAuth } from "sdk";
+import { authAccountsPath, readDestinationCredentials, uploadProvidersPath } from "shared";
 import { SHARED_STATE_PATH } from "../../core/config.js";
 
-// A live app's shortcut to a login (the iOS live app's PC login): the PC
-// signs in with a separate browser profile (the site's auth.provisionDevice) and hands the
-// phone that new session, so every device holds its own refresh token; the PC's own session
-// is never shared. Served as /api/<site>/phone-session for every site whose auth provisions
-// devices. Callers need the phone key (`<site>-phone-key` in the shared state folder, built
-// into the app); one login runs at a time. Tokens are never logged.
+// A phone app's shortcut to a login (the iOS live app's and offsite browser's PC login): the
+// PC signs in separately (a site's auth.provisionDevice, a destination plug-in's
+// provisionDevice) and hands the phone that new session, so every device holds its own
+// refresh token; the PC's own session is never shared. Served as /api/<id>/phone-session
+// for every site or destination that provisions devices. Callers need the phone key
+// (`<id>-phone-key` in the shared state folder, built into the app); one login runs at a
+// time. Tokens are never logged.
 export interface PhoneSite {
     // The site ID (route segment, key and receipt file names) and its plug-in's label.
     id: string;
@@ -50,11 +51,42 @@ async function phoneAccount(site: PhoneSite, accountsPath: string, firstAuthSite
 export function phoneSessionDependencies(site: PhoneSite, auth: Required<Pick<SiteAuth, "provisionDevice">> & Pick<SiteAuth, "acknowledgeDevice">,
     firstAuthSite: string): PhoneSessionDependencies {
     const accounts = authAccountsPath();
+    return handoffDependencies(site, {
+        available: () => existsSync(accounts),
+        acknowledge: async id => { await auth.acknowledgeDevice?.(id); },
+        login: async requestId => {
+            // One persistent owner lives with this existing server. Do not create
+            // a fresh Google/browser session for each native renewal request. Its browser
+            // (the system's Chromium, from the site's context) runs on the Xvfb display.
+            process.env.DISPLAY ??= ":111";
+            const account = await phoneAccount(site, accounts, firstAuthSite);
+            return auth.provisionDevice(account, requestId);
+        },
+    });
+}
+
+// A destination whose login allows several sessions (its plug-in's provisionDevice): the
+// phone's own token family, signed in with the destination's account from the upload
+// credentials file. The PC's own session stays the pipeline's.
+export function destinationPhoneSessionDependencies(destination: PhoneSite, plugin: Required<Pick<DestinationPlugin, "provisionDevice">>,
+    config: Readonly<Record<string, unknown>>, credentialsFile = uploadProvidersPath()): PhoneSessionDependencies {
+    return handoffDependencies(destination, {
+        available: () => existsSync(credentialsFile),
+        login: requestId => plugin.provisionDevice(config, readDestinationCredentials(credentialsFile, destination.id), requestId),
+    });
+}
+
+// The durable part of a handoff: its receipt, kept until the phone acknowledges it.
+function handoffDependencies(site: PhoneSite, source: {
+    available(): boolean;
+    login(requestId: string): Promise<{ cookies: unknown[] }>;
+    acknowledge?(requestId: string): Promise<void>;
+}): PhoneSessionDependencies {
     const receipt = path.join(SHARED_STATE_PATH, `${site.id}-phone-handoff.json`);
     const held = () => { try { return JSON.parse(readFileSync(receipt, "utf8")) as {id:string;time:number;result:{cookies:unknown[]}}; } catch (error: any) { if(error.code==="ENOENT") return null; throw error; } };
     return {
         key: () => { try { return phoneKey(phoneKeyPath(site)); } catch { return null; } },
-        available: () => existsSync(accounts),
+        available: source.available,
         retained: id => { const value=held(); return value?.id===id ? value.result : null; },
         retain: (id,result) => {
             const directory = path.dirname(receipt);
@@ -72,20 +104,13 @@ export function phoneSessionDependencies(site: PhoneSite, auth: Required<Pick<Si
             try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
         },
         acknowledge: async id => {
-            await auth.acknowledgeDevice?.(id);
+            await source.acknowledge?.(id);
             if(held()?.id===id) {
                 await unlink(receipt).catch((error: any) => { if (error?.code !== "ENOENT") throw error; });
                 await syncDirectory(path.dirname(receipt));
             }
         },
-        login: async requestId => {
-            // One persistent owner lives with this existing server. Do not create
-            // a fresh Google/browser session for each native renewal request. Its browser
-            // (the system's Chromium, from the site's context) runs on the Xvfb display.
-            process.env.DISPLAY ??= ":111";
-            const account = await phoneAccount(site, accounts, firstAuthSite);
-            return auth.provisionDevice(account, requestId??randomBytes(16).toString("hex"));
-        },
+        login: requestId => source.login(requestId ?? randomBytes(16).toString("hex")),
     };
 }
 

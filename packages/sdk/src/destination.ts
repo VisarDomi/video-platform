@@ -203,6 +203,13 @@ export interface DestinationPlugin {
     // Stores a session the site replaced during a companion's upload, as the plug-in's own
     // session checks store a replaced one (readSharedSession returns it afterwards).
     adoptSharedSession?(config: Readonly<Record<string, unknown>>, session: SharedSessionSnapshot, stateDir?: string): Promise<void>;
+    // For a destination whose login allows several sessions at once: a token family of a
+    // phone's own, signed in once with the account (requestId names the handoff), which
+    // the phone then renews by itself. The core's own session is never handed out. The
+    // tokens come back as cookies of the destination's host (name, value, optional
+    // expires in seconds since the epoch).
+    provisionDevice?(config: Readonly<Record<string, unknown>>, account: { readonly email: string; readonly password: string },
+        requestId: string): Promise<{ cookies: unknown[] }>;
 }
 
 // The destinations a deployment uploads to, from its sites file. They are read only by
