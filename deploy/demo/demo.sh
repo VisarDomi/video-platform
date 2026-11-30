@@ -31,14 +31,17 @@ stop() {
     systemctl --user stop "$autostop.timer" "$autostop.service" >/dev/null 2>&1 || true
     systemctl --user reset-failed "$autostop.timer" "$autostop.service" >/dev/null 2>&1 || true
     # SIGTERM: the supervisor stops the worker first and the simulator last (60 s grace). Its
-    # last lines are kept, so a stop can be checked afterwards.
-    if podman pod exists "$pod" 2>/dev/null; then
-        podman pod stop -t 60 "$pod" >/dev/null 2>&1 || true
+    # last lines are kept, so a stop can be checked afterwards. Every podman call is bounded:
+    # a container whose monitor process is gone (its session torn down, a crash) can make
+    # `podman pod stop` retry in a tight loop that never ends and starves the PC; past its
+    # bound the pod is removed by force, which needs no cooperation from the container.
+    if timeout 10 podman pod exists "$pod" 2>/dev/null; then
+        timeout -k 5 90 podman pod stop -t 60 "$pod" >/dev/null 2>&1 || true
         mkdir -p "$HOME/.local/state/video-vault-demo"
-        podman logs --tail 40 "$pod-services" > "$HOME/.local/state/video-vault-demo/last-stop.log" 2>&1 || true
+        timeout 20 podman logs --tail 40 "$pod-services" > "$HOME/.local/state/video-vault-demo/last-stop.log" 2>&1 || true
     fi
-    podman pod rm -f "$pod" >/dev/null 2>&1 || true
-    podman volume rm -f "$pod" >/dev/null 2>&1 || true
+    timeout -k 5 60 podman pod rm -f -t 0 "$pod" >/dev/null 2>&1 || true
+    timeout -k 5 60 podman volume rm -f "$pod" >/dev/null 2>&1 || true
 }
 
 # The image's sources: the commit and any uncommitted change outside private/ (which the build
@@ -128,6 +131,7 @@ After=default.target
 [Service]
 Type=oneshot
 ExecStart=$here/demo.sh stop
+TimeoutStartSec=5min
 
 [Install]
 WantedBy=default.target
