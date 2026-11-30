@@ -59,7 +59,9 @@ Settings, in `video-vault-demo.yaml`:
   --destination api-host` sets it.
 - `DEMO_CERT_HOSTS`: more names or addresses for the certificate, e.g. the PC's LAN address
   so a phone can open the website. Or mount a certificate the phone already trusts at
-  `/demo/home/.local/share/mkcert/pwa` (`cert.pem`, `key.pem`).
+  `/demo/home/.local/share/mkcert/pwa` (`cert.pem`, `key.pem`). A phone or another computer
+  reaches the demo on the host ports 29998–29999, 28791 and 28080–28087, so a host firewall
+  must let the LAN in on those.
 - `DEMO_CLEANUP=1`: let the pipeline free a converted copy once the video host accepted its
   upload and the file's SHA-256 still matches the receipt. It never deletes a backup.
 - A folder of videos mounted at `/media` (commented out in the YAML).
