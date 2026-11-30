@@ -4,7 +4,7 @@ import path from "path";
 import { FINALIZATION_DB_PATH, getAllProviders, getProviderPaths } from "../../core/config.js";
 import logger from "../../core/logger.js";
 import type { VideoRef } from "../../core/types.js";
-import { ALL_VIDEO_PATHS_TYPES, DESTINATIONS, FILE_EXTENSIONS, FILE_NAMES, HLS } from "../../core/constants.js";
+import { DESTINATIONS, VIDEO_TYPES, FILE_EXTENSIONS, FILE_NAMES, HLS } from "../../core/constants.js";
 import { syncDirectory, writeFileAtomic } from "../../core/durableFile.js";
 import { EditConflictError } from "../../core/errors.js";
 import { playlistFingerprint, withCheckpointStore } from "../hls/finalizationCheckpointStore.js";
@@ -151,11 +151,11 @@ async function rollBackEdit(intentPath: string, intent: EditIntent, options: Edi
         let kept = 0;
         for (const name of entries) {
             const built = path.join(intent.building, name);
-            const original = path.join(intent.source, name);
+            const inBackup = path.join(intent.source, name);
             if (name === FILE_NAMES.HLS_PLAYLIST) {
                 await fsPromises.unlink(built);
-            } else if (!await exists(original)) {
-                await fsPromises.rename(built, original);
+            } else if (!await exists(inBackup)) {
+                await fsPromises.rename(built, inBackup);
                 returned++;
             } else if (isInitFile(name)) {
                 await fsPromises.unlink(built);
@@ -187,21 +187,21 @@ async function removeIntent(intentPath: string): Promise<void> {
 }
 
 // Cuts a recording to the named segments: they move to a new folder under edited/ with a
-// playlist derived from the original's, and the original (the segments not kept) goes to
-// the trash. Asking again for the cut a recording already has changes nothing ("already-cut").
+// playlist derived from the backup's, and the rest of the backup (the segments not kept) goes
+// to the trash. Asking again for the cut a recording already has changes nothing ("already-cut").
 export async function editVideo(ref: VideoRef, segments: string[], options: EditOptions = {}): Promise<"cut" | "already-cut"> {
     const paths = getProviderPaths(ref.provider);
     const videoPath = ref.dirPath;
     const filename = ref.filename;
     const segmentSet = new Set(segments);
 
-    if (ref.type === ALL_VIDEO_PATHS_TYPES.EDITED) {
+    if (ref.type === VIDEO_TYPES.EDITED) {
         const kept = playlistSegments(await fsPromises.readFile(path.join(videoPath, FILE_NAMES.HLS_PLAYLIST), "utf-8"));
         if (kept.length === segmentSet.size && kept.every((name) => segmentSet.has(name))) {
             logger.info(`[edit] ${filename}: already cut to these ${kept.length} segments; nothing to do`);
             return "already-cut";
         }
-        throw new EditConflictError(`${filename} is already cut; return it to the original before cutting it again`);
+        throw new EditConflictError(`${filename} is already cut; return it to the backup before cutting it again`);
     }
 
     const allFiles = await fsPromises.readdir(videoPath);
@@ -296,13 +296,13 @@ export async function editVideo(ref: VideoRef, segments: string[], options: Edit
 
     await moveService.moveVideo(ref, DESTINATIONS.TRASH, options);
     await removeIntent(intentPath);
-    logger.debug(`[edit] ${filename}: original moved to trash`);
+    logger.debug(`[edit] ${filename}: backup moved to trash`);
     return "cut";
 }
 
 // Finishes or undoes every cut a stop or power cut interrupted, before the server takes
 // requests: one still being built is undone (its segments go back to the recording), one
-// already published has its original moved to the trash, as the cut would have.
+// already published has the rest of its backup moved to the trash, as the cut would have.
 export async function recoverInterruptedEdits(providers: readonly string[] = getAllProviders(), options: EditOptions = {}): Promise<void> {
     for (const provider of providers) {
         const editedRoot = getProviderPaths(provider).edited;
@@ -321,9 +321,9 @@ export async function recoverInterruptedEdits(providers: readonly string[] = get
                     await rollBackEdit(intentPath, intent, options);
                 } else if (await exists(intent.final)) {
                     if (await exists(intent.source)) {
-                        const ref: VideoRef = { filename: path.basename(intent.source), provider, type: ALL_VIDEO_PATHS_TYPES.ORIGINAL, dirPath: intent.source };
+                        const ref: VideoRef = { filename: path.basename(intent.source), provider, type: VIDEO_TYPES.BACKUP, dirPath: intent.source };
                         await moveService.moveVideo(ref, DESTINATIONS.TRASH, options);
-                        logger.warn(`[edit] finished an interrupted cut of ${ref.filename}: its original moved to the trash`);
+                        logger.warn(`[edit] finished an interrupted cut of ${ref.filename}: the rest of its backup moved to the trash`);
                     }
                     await removeIntent(intentPath);
                 } else {

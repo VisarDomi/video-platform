@@ -2,18 +2,19 @@ import { SDK_VERSION } from "./plugin.js";
 
 // ---- Destination ----------------------------------------------------------------------
 //
-// Where finished recordings are uploaded. Designed from the core's call sites (upload,
+// The third-party video host a recording's converted copy is uploaded to, where it is kept as
+// the recording's offsite copy. Designed from the core's call sites (upload,
 // reconcile, the pre-upload lookup, session upkeep), not from a wish list: the core owns
 // attempts, reservations, byte accounting, the creation boundary, the seven-day retry,
 // daily verification, removal bans and receipt-matched cleanup; a destination plug-in
 // only speaks its site's protocol.
 
-// One video this ledger created at the destination and believes still exists.
+// One video this ledger created at the third-party host and believes still exists.
 export interface RecentUpload {
     readonly remoteId: string;
     readonly recordingId: string;
     readonly submittedAt: string;
-    // True once the destination's copy has been verified online; false while awaiting confirmation.
+    // True once the offsite copy has been verified online; false while awaiting confirmation.
     readonly verified?: boolean;
 }
 

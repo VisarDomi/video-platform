@@ -156,8 +156,8 @@ title ends `[<first clip's folder>]`, the lookup identity and the description fo
 that folder's. Only the ledger key adds the members' hash
 (`<first-recording prefix> joined-<hash>`, which also names the conversion file). Its
 durable input playlist has per-clip discontinuities and distinct init maps, in
-`artifacts/production-v6/joined-sources/<ledger key>/<first clip's folder>/`. Media entries link to unchanged
-originals, so the derived inputs retain no extra media bytes. The normal
+`artifacts/production-v6/joined-sources/<ledger key>/<first clip's folder>/`. Media entries link to the unchanged
+backups, so the derived inputs retain no extra media bytes. The normal
 conversion, validation, descriptor, metadata, upload and daily verification
 stages process the batch. Actual encoded duration is checked too: an unsent batch
 still too short returns for more footage rather than nesting joined batches.
@@ -166,12 +166,12 @@ times across those batches, normal local stages, upload-ready recordings and
 not-yet-admitted sources, completing the oldest work first.
 
 Small shapes in a longer recording pool independently while its other shapes
-keep processing. Every required part must be verified before an original becomes
+keep processing. Every required part must be verified before a recording becomes
 `cleanup_eligible`. Shared batch coverage creates no extra upload attempts or
 bandwidth charges, and the manual cleanup commands understand it. A provider
-removal applies to every included original: grouping cannot bypass that ban.
+removal applies to every included recording: grouping cannot bypass that ban.
 
-Authority checks verify each original and server checkpoint before conversion
+Authority checks verify each backup and its server checkpoint before conversion
 or upload. A changed or deleted input can cancel an unsent batch as
 `short_cancelled`, returning usable members to their pools; unrelated work
 continues. Deleted files are never restored. A batch with transfer history is
@@ -247,29 +247,29 @@ ledger rows remain available after their file is gone.
 
 Check the known remote ID every 24 hours from acceptance and require the existing
 Full-HD playback verification. A ready copy verifies on that check, even during
-its first week; only full verified coverage of every required part/batch makes the original cleanup-eligible. If the
+its first week; only full verified coverage of every required part/batch makes the recording cleanup-eligible. If the
 never-verified submission is still definitively absent, failed processing or still
 processing without a public copy at least seven days after acceptance, queue
-conversion/upload from the unchanged original again. Retry only that part/batch, retaining other parts. A successful
+conversion/upload from the unchanged backup again. Retry only that part/batch, retaining other parts. A successful
 retry deletes its new conversion and starts a **new** seven-day retry window
 and daily checks. Other recordings continue during the wait. Auth/network/CDN failures remain inconclusive;
 a published but uncertain rendition is retained for verification, checked daily (the
-destination keeps a published copy; it is never uploaded again), indefinitely. Only an
+third-party host keeps a published copy; it is never uploaded again), indefinitely. Only an
 explicit owner decision about named copies accepts one whose best version stays below
-Full-HD as backed up:
+Full-HD as the offsite copy:
 `accept-below-full-hd --remote-id <id> [--remote-id <id> ...] --apply` (worker stopped; without
 `--apply` a preview; with the worker's `VIDEO_PIPELINE_CLEANUP=1`) verifies it as it is, ending
 its daily check, releasing its conversion's retention hold and cleaning the conversion up, and
-making its original cleanup-eligible; its evidence keeps `accepted_below_full_hd` with the best
+making its recording cleanup-eligible; its evidence keeps `accepted_below_full_hd` with the best
 version found. Run again on an accepted copy, it finishes what an earlier run could not. It refuses any ID whose last check found no published copy or a Full-HD
 version. Known provider
 removals and previously verified copies later removed remain restoration bans.
 All retry traffic counts against the uplink's allowance.
 
-Original downloader/editor folders are **never automatically deleted or moved**.
+Backups (the downloader's and editor's folders) are **never automatically deleted or moved**.
 Local presence lives separately in `local_source_presence`; source deletion never
 erases recordings, state events, attempts, receipts, provider IDs, removal bans or
-byte accounting. Remote confirmation continues without an original. An absent or
+byte accounting. Remote confirmation continues without the backup. An absent or
 changed source cannot be rebuilt: retain the pending check and source-unavailable
 retry evidence, without blocking unrelated work. Restoring an unchanged source
 lets the next confirmation queue its retry. There is no destructive missing-source
@@ -298,14 +298,14 @@ complete preview/result. They run without rebuilding or restarting any service.
 - Conversion age is the later of its file modification and ledger validation
   dates, not the capture date in its filename. Current conversions move only
   after every part is verified. Retired conversions must be present in a history
-  snapshot, absent from active work, and have their unchanged original still
+  snapshot, absent from active work, and have their unchanged backup still
   available (or a fully verified current recording).
 - Source age is the capture date in the folder name. A source must match the
   current ledger's exact provider, path, playlist and media fingerprint. Every
   upload part needs an accepted attempt and a verified remote ID/URL; pending
   confirmations, manual pieces, active work and matching provider-removal records
-  prevent a move. A raw or Trash counterpart of an uploaded edited recording is
-  not assumed to be backed up. Unreferenced media also prevents a source move.
+  prevent a move. A backup or Trash counterpart of an uploaded edited recording is
+  not assumed to have an offsite copy. Unreferenced media also prevents a source move.
 - Verification uses the pipeline's recorded destination evidence; these commands
   do not log in or perform a fresh crawl of the provider. Each review CSV includes
   the provider links. The ledger and remote identities remain intact after moves.
@@ -393,7 +393,7 @@ A recording whose upload a provider removed is never uploaded to that provider
 again: `retry` refuses while it is the active provider, and an upload there is
 blocked before any request. A removal discovered after verification also revokes
 cleanup eligibility and shared-batch coverage. Historical verification receipts and
-bandwidth accounting remain in the ledger; a removed copy is no longer backup evidence.
+bandwidth accounting remain in the ledger; a removed copy is no longer evidence of an offsite copy.
 
 ### Optional per-provider trial cap
 
@@ -434,7 +434,7 @@ npm run campaign:select -w pipeline -- --file /absolute/path/selection.txt --app
 Valid paths queue in file order; invalid lines are reported, not admitted.
 Re-running with an edited file removes pending entries the file omits; recordings that already started a local stage keep their workflow and
 evidence. The worker does not watch the file. While the queue exists,
-`comparison:report` writes `artifacts/production-v6/comparison.md` (original → local MP4 → uploaded copy)
+`comparison:report` writes `artifacts/production-v6/comparison.md` (backup → local MP4 → uploaded copy)
 and `comparison.json` (source fingerprints, policy decision, artifact
 path/SHA-256/size, remote ID, verification). Online verification is not a
 frame-fidelity test or human quality approval.
@@ -477,7 +477,7 @@ innocent words trip them: "surface" (ace), "planet" (net),
 form was never validated and no video exists. The pipeline therefore:
 
 - learns every refused phrase per provider in SQLite (`rejected_phrases`), plus
-  the words a destination silently replaced in a published video,
+  the words the third-party host silently replaced in a published video,
 - appends all learned phrases to the description prompt (the base prompt file is
   unchanged; the appended text is part of the prompt version),
 - checks composed metadata locally before any reservation or byte is sent. A

@@ -3,7 +3,7 @@ import type { PipelineConfig } from '../config.js';
 import type { PipelineDatabase } from '../db/pipelineDatabase.js';
 
 // Presence is independent of receipts, remote monitoring and cleanup. A user
-// deleting/restoring originals never erases history or authorizes media deletion.
+// deleting/restoring backups never erases history or authorizes media deletion.
 export async function sweepMissingRecordings(database: PipelineDatabase,
     _config: Pick<PipelineConfig, 'cleanupEnabled' | 'stagingRoot'>, now = new Date()) {
     const changes: Array<{recordingId:string;provider:string;reason:string}>=[];

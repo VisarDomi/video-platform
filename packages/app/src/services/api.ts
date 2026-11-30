@@ -8,4 +8,4 @@ export function fetchVideos(provider: Provider, after?: string, signal?: AbortSi
 }
 export function saveVideo(video: Video): Promise<void> { return localActions(video.provider).save(video); }
 export function editVideo(video: Video, segments: string[]): Promise<void> { return localActions(video.provider).edit(video, segments); }
-export function returnVideo(video: Video): Promise<void> { return localActions(video.provider).returnOriginal(video); }
+export function returnVideo(video: Video): Promise<void> { return localActions(video.provider).returnToBackup(video); }

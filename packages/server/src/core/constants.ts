@@ -1,16 +1,21 @@
+// A recording's two variants: the backup (the unedited recording the downloader wrote, under
+// `downloaded/`) and the edited one (saved or cut, under `edited/`).
 export const VIDEO_TYPES = {
-    ORIGINAL: "original",
+    BACKUP: "backup",
+    EDITED: "edited",
+} as const;
+
+// The `type` a list row carries (GET /api/videos, /api/videos/changes, the file-host library).
+// A backup is listed as "original": the phone apps installed in production compare rows by
+// that literal until they are re-pushed, and the list index stores rows in this form.
+export const LISTED_TYPES = {
+    BACKUP: "original",
     EDITED: "edited",
 } as const;
 
 export const DESTINATIONS = {
     TRASH: "trash",
-    ORIGINAL: VIDEO_TYPES.ORIGINAL,
-    EDITED: VIDEO_TYPES.EDITED,
-} as const;
-
-export const ALL_VIDEO_PATHS_TYPES = {
-    ORIGINAL: VIDEO_TYPES.ORIGINAL,
+    BACKUP: VIDEO_TYPES.BACKUP,
     EDITED: VIDEO_TYPES.EDITED,
 } as const;
 
@@ -50,7 +55,7 @@ export const API = {
     MESSAGES: {
         INVALID_REQUEST_FILENAME_REQUIRED: "Invalid request: filename is required.",
         INVALID_REQUEST_FILENAME_SEGMENTS_REQUIRED: "Invalid request: filename and segments are required.",
-        INVALID_REQUEST_DESTINATION: "Invalid request: filename and destination are required. destination can only have the values trash, original, edited",
+        INVALID_REQUEST_DESTINATION: "Invalid request: filename and destination are required. destination can only have the values trash, backup, edited",
         INVALID_REQUEST_SEGMENT_NAME: "Invalid request: filename is required and segment name should end in .ts or .mp4",
         VIDEO_NOT_FOUND: "Video not found.",
         SEGMENT_NOT_FOUND: "Segment not found.",
@@ -70,7 +75,7 @@ export const LOGS = {
     MESSAGES: {
         LAN_ACCESS: (address: string, port: number) => `LAN Access: https://${address}:${port}`,
         MOVE_ERROR: "File is already at the destination.",
-        DESTINATION_ERROR: "Destination can only be trash, original, or edited.",
+        DESTINATION_ERROR: "Destination can only be trash, backup, or edited.",
     },
 } as const;
 

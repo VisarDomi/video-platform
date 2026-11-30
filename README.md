@@ -92,13 +92,14 @@ fixes: [docs/STORIES.md](docs/STORIES.md).
   fsync + rename + directory fsync; every ledger change is one SQLite transaction, a new
   ledger included (tested by killing the process in the middle of creating one); the VM
   harness cuts power for real.
-- **The creation boundary.** A destination says when a remote copy comes into existence
-  (at the metadata form, or when the transfer starts). Before it, a failure is a plain
-  failure; after it, the attempt is confirmed against the destination's list, never
-  retried blind.
-- **"Absent" needs proof.** A destination may say a video is absent only after a complete
-  listing; a cached page or a page that should exist but fails is inconclusive.
-- **Removed means never again.** A copy the destination removed is recorded and that
+- **The creation boundary.** A destination plug-in says when the offsite copy comes into
+  existence on the third-party host (at the metadata form, or when the transfer starts).
+  Before it, a failure is a plain failure; after it, the attempt is confirmed against the
+  host's list, never retried blind.
+- **"Absent" needs proof.** A video may count as absent from the third-party host only
+  after a complete listing; a cached page or a page that should exist but fails is
+  inconclusive.
+- **Removed means never again.** An offsite copy the host removed is recorded and that
   recording is never uploaded there again.
 - **Bytes are reserved before they leave**, so the upload allowance holds even when a
   transfer dies halfway.

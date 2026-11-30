@@ -1,10 +1,12 @@
 import * as constants from "./constants.js";
 
 export type VideoType = (typeof constants.VIDEO_TYPES)[keyof typeof constants.VIDEO_TYPES];
+export type ListedType = (typeof constants.LISTED_TYPES)[keyof typeof constants.LISTED_TYPES];
 
+// A list row, as GET /api/videos sends it.
 export type VideoItem = {
     filename: string;
-    type: VideoType;
+    type: ListedType;
     size: number;
     duration: number;
     width?: number;

@@ -43,7 +43,7 @@ volume, so every rebuild of it exercises a first installation.
 ## An uploads list one video short
 
 **Symptom.** Uploads stopped for 45 minutes. Before each upload, the pipeline reads the
-destination's whole list of uploads and compares it with the account's own count; it read
+third-party host's whole list of uploads and compares it with the account's own count; it read
 one video fewer than the count, every time, so it could not prove the recording absent and
 refused to upload. A fresh browser listed every video.
 
@@ -339,7 +339,7 @@ answered as a success.
 moved the kept segments into its build folder, so the second found the rest and matched
 none. Had it read the folder while the first was still moving segments, it would have
 matched some, moved them into a second build folder, and failed: those segments would have
-stayed in a hidden `.building-*` folder, out of both the original and the cut (reproduced
+stayed in a hidden `.building-*` folder, out of both the backup and the cut (reproduced
 against the old code). A stop or power cut between moving the segments and publishing the
 cut left the same thing behind, with nothing to put it back.
 

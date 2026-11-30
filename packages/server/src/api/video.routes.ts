@@ -131,11 +131,21 @@ router.post("/edit", async (req, res) => {
     }
 });
 
+// A move's destination as a request names it. The phone apps installed in production still
+// name the backup "original" (POST /api/videos/:filename/original) until they are re-pushed,
+// so that name is accepted here, at the HTTP boundary, and nowhere past it.
+export function requestedDestination(value: unknown): types.Destination | null {
+    if (value === "original") return DESTINATIONS.BACKUP;
+    return value === DESTINATIONS.TRASH || value === DESTINATIONS.BACKUP || value === DESTINATIONS.EDITED ? value : null;
+}
+
+// Moves a recording: to the trash, to edited/ (save) or back to the backup.
 router.post("/videos/:filename/:destination", async (req, res) => {
-    const { filename, destination } = req.params as { filename: string; destination: types.Destination };
+    const { filename } = req.params as { filename: string };
+    const destination = requestedDestination(req.params.destination);
     const provider = (req.query.provider as string) || defaultProvider();
 
-    if (!filename || !(destination === DESTINATIONS.TRASH || destination === DESTINATIONS.ORIGINAL || destination === DESTINATIONS.EDITED)) {
+    if (!filename || !destination) {
         return res.status(400).send(API.MESSAGES.INVALID_REQUEST_DESTINATION);
     }
     try {

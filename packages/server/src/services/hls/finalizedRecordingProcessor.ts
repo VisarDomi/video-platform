@@ -19,9 +19,9 @@ import {
 
 // Finalization is NON-DESTRUCTIVE: it may rewrite playlist.m3u8 (durations,
 // discontinuity tags, entries whose files hold no bytes) but never removes an
-// entry that holds media and never moves or deletes an original media file.
+// entry that holds media and never moves or deletes a media file of the backup.
 // A mixed AVC capture may produce lossless sample-copy fragments and a matching
-// initialization map; its originals and playlist journal remain available.
+// initialization map; the captured fragments and the playlist journal remain available.
 export interface FinalizedRecordingProcessorDependencies {
     // Playlist-only repair; returns findings to record as warnings.
     readonly repairPlaylist?: (streamPath: string) => Promise<readonly MediaIntegrityWarning[] | void>;

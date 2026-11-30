@@ -970,7 +970,7 @@ for (const cleaned of [false, true]) test(`a provider removal revokes ${cleaned 
         remoteId: "123456", remoteUrl: "https://video-host.example/video/123456/example" }, now);
     database.recoverAcceptedVerifications(now);
     database.verifyUpload(attempt, "123456", "https://video-host.example/video/123456/example", now);
-    if (cleaned) database.transitionToCleanupEligible(recording.id, "fully backed up", now);
+    if (cleaned) database.transitionToCleanupEligible(recording.id, "every offsite copy verified", now);
     assert.equal(database.markProviderRemoved(attempt, "wrong-id", "unrelated", now), false);
     assert.equal(database.markProviderRemoved(attempt, "123456", "confirmed removed after verification", now), true);
     assert.equal(database.get(recording.id).state, "blocked");

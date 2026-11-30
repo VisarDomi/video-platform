@@ -20,6 +20,12 @@ recordings handed off through `.pending`, and non-download operational logic.
     up to `wait` seconds (at most 25) for the next change when there is none; a client
     without a revision, of another epoch (the server restarted) or too far behind gets
     `{ epoch, revision, videos }` instead. The iPhone local apps keep their list this way.
+  - A row's `type` is `"edited"` for a recording under `edited/` and `"original"` for a
+    backup: the listed name the installed phone apps match (`LISTED_TYPES`).
+  - `POST /api/videos/:filename/{backup|edited|trash}?provider=` returns a recording to its
+    backup, saves it to `edited/` or moves it to the trash; `original` is read as `backup`
+    (the name installed phone apps send). `POST /api/edit` with `{ filename, segments,
+    provider }` cuts a backup to the named segments.
   - Edits and moves through the API refresh the index before answering.
 - Download list endpoints, one set per site in the sites file that has a catalog
   (`provider` is the site ID). The core serves them (`src/api/providers/list-routes.ts`)

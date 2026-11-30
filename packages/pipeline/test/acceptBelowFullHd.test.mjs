@@ -7,7 +7,7 @@ import { PipelineDatabase } from "../dist/db/pipelineDatabase.js";
 import { UploadCoordinator } from "../dist/upload/uploadCoordinator.js";
 import { acceptBelowFullHd } from "../dist/commands/acceptBelowFullHd.js";
 
-// A published upload whose best version stays below Full-HD counts as backed up once the owner
+// A published upload whose best version stays below Full-HD counts as the offsite copy once the owner
 // says so: it is verified as it is, with the marker in its evidence; anything else is refused.
 async function uploaded(t, renditions, { remoteUrl = true } = {}) {
     const directory = await mkdtemp(path.join(os.tmpdir(), "below-full-hd-"));
@@ -54,7 +54,7 @@ test("a published copy below Full-HD is verified as it is, with the marker; a dr
     assert.equal((await acceptBelowFullHd(database, config, provider, ["5001"], true)).results[0].disposition, "already_accepted");
 });
 
-test("an earlier run without cleanup is finished by the next: the conversion's hold is released and the recording backed up", async (t) => {
+test("an earlier run without cleanup is finished by the next: the conversion's hold is released and the recording has its offsite copy", async (t) => {
     const { database, recording, provider, attemptId } = await uploaded(t, [{ width: 960, height: 720 }]);
     database.database.prepare("UPDATE upload_artifact_receipts SET retention_hold = 'legacy published rendition remains uncertain; retain conversion' WHERE attempt_id = ?").run(attemptId);
     const first = await acceptBelowFullHd(database, { ...config, cleanupEnabled: false }, provider, ["5001"], true);

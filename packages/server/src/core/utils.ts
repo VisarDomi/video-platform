@@ -27,9 +27,9 @@ export function findProjectRoot(): string {
 export async function resolveVideo(filename: string, provider: string): Promise<types.VideoRef> {
     const paths = getProviderPaths(provider);
     const searchPaths = [
-        { path: path.join(paths.downloaded, ".active"), type: constants.ALL_VIDEO_PATHS_TYPES.ORIGINAL },
-        { path: paths.downloaded, type: constants.ALL_VIDEO_PATHS_TYPES.ORIGINAL },
-        { path: paths.edited, type: constants.ALL_VIDEO_PATHS_TYPES.EDITED },
+        { path: path.join(paths.downloaded, ".active"), type: constants.VIDEO_TYPES.BACKUP },
+        { path: paths.downloaded, type: constants.VIDEO_TYPES.BACKUP },
+        { path: paths.edited, type: constants.VIDEO_TYPES.EDITED },
     ];
 
     for (const { path: basePath, type } of searchPaths) {

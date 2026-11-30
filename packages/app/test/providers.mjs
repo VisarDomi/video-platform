@@ -46,6 +46,7 @@ try {
         if (url.pathname === '/api/sites') return sitesAsked++ === 0
             ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>app</p>' })
             : route.fulfill({ json: { sites: SITES } });
+        // The server lists a backup with type "original" (what installed phone apps match).
         if (url.pathname === '/api/videos') return route.fulfill({ json: [1,2,3].map(n => ({ filename: `fixture-${n}`, type: 'original', duration: 120, size: 0, isLive: false })) });
         if (/^\/api\/live-[abc]\/member$/.test(url.pathname)) return route.fulfill({ json: { member: false } });
         if (url.pathname.startsWith('/hls/')) return route.fulfill({ contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXTINF:120,\nfixture.ts\n#EXT-X-ENDLIST\n' });
@@ -64,7 +65,11 @@ try {
         assert.ok(await localPage.locator('.buttons button').filter({ hasText: '📍' }).isVisible());
         assert.match(await localPage.locator('.current-scope video').getAttribute('src'), new RegExp(`/hls/${provider}/fixture-1/playlist.m3u8`));
     }
+    // An older address names the backup "original": it opens the same backup.
     await localPage.goto('https://local.invalid/videos/live-a/fixture-1?type=original');
+    await localPage.waitForSelector('.video-stage:not(.viewer-loading)');
+    assert.ok(await localPage.locator('.buttons button').filter({ hasText: '📍' }).isVisible());
+    await localPage.goto('https://local.invalid/videos/live-a/fixture-1?type=backup');
     await localPage.waitForSelector('.video-stage:not(.viewer-loading)');
     await testScrollSettlement(localPage, 'live-a');
     assert.deepEqual(writes, [], 'Fixtures never mutate real libraries');

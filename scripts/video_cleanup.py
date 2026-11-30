@@ -244,19 +244,19 @@ def conversion_candidate(db, path, args, archives):
         _, uploads = verified_recording(db, recording_id)
         reason = "completed recording; every upload part verified in current ledger"
     else:
-        # Retired, unreferenced conversions are redundant only while their source remains.
-        original_matches = False
+        # Retired, unreferenced conversions are redundant only while their backup remains.
+        backup_matches = False
         for entry in entries:
             try:
-                original = safe_path(Path(entry["source_path"]), args.recordings_root)
-                if source_evidence(original)["fingerprint"] == entry["recorded_source_fingerprint"]:
-                    original_matches = True
+                backup = safe_path(Path(entry["source_path"]), args.recordings_root)
+                if source_evidence(backup)["fingerprint"] == entry["recorded_source_fingerprint"]:
+                    backup_matches = True
                     break
             except (OSError, ValueError):
                 continue
-        if not original_matches:
-            raise ValueError("archived_conversion_without_original")
-        reason = "retired conversion; absent from active work; original recording retained"
+        if not backup_matches:
+            raise ValueError("archived_conversion_without_backup")
+        reason = "retired conversion; absent from active work; backup retained"
     validated = [e for e in entries if e.get("validated_at") and e.get("size_bytes") == s.st_size]
     if not validated:
         raise ValueError("artifact_size_or_validation_mismatch")

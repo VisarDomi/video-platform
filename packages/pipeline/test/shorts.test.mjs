@@ -138,7 +138,7 @@ test('all required short parts are classified atomically',async t=>{
     assert.equal(f.database.shortParts(recording.id).length,0);
 });
 
-test('pipeline joins compatible shorts through canonical streamer identity, preserving originals and boundaries',async t=>{
+test('pipeline joins compatible shorts through canonical streamer identity, preserving backups and boundaries',async t=>{
     const f=await fixture(t);const a=await f.add('alice-old');const b=await f.add('alice-new');
     const firstBytes=await readFile(path.join(a.source,'0.ts'));
     const result=await maintainAutomaticShorts(f.database,f.config,f.resolver);
@@ -202,11 +202,11 @@ test('a joined batch is named after its first part: the hash stays in the ledger
 });
 
 test('long streamer labels leave room for filesystem-safe artifact names without losing member identity',async t=>{
-    const f=await fixture(t);const alias='alice'+'x'.repeat(170);const original=await f.add(alias);await f.add(alias);
+    const f=await fixture(t);const alias='alice'+'x'.repeat(170);const backup=await f.add(alias);await f.add(alias);
     const result=await maintainAutomaticShorts(f.database,f.config,f.resolver);assert.equal(result.joined.length,1);
     const batch=f.database.get(result.joined[0]);
     assert.ok(Buffer.byteLength(batch.id+'.production-v6-ccw.mp4')<=255);
-    assert.equal(f.database.shortParts(original.id)[0].batchId,batch.id);
+    assert.equal(f.database.shortParts(backup.id)[0].batchId,batch.id);
     assert.match(batch.id,/^2026-01-01 000000 /);
 });
 
@@ -226,8 +226,8 @@ test('two compatible sixty-second recordings meet the two-minute minimum exactly
 });
 
 test('a short part pools independently while the longer compatible job continues without duplicate coverage',async t=>{
-    const f=await fixture(t);const original=await f.add('alice',[[64,36,65],[36,64,200]]);
-    const recorded=f.database.discover(original.input);f.database.saveProvenance(recorded.id,await f.resolver.resolve(original.input));
+    const f=await fixture(t);const backup=await f.add('alice',[[64,36,65],[36,64,200]]);
+    const recorded=f.database.discover(backup.input);f.database.saveProvenance(recorded.id,await f.resolver.resolve(backup.input));
     const artifact=(part)=>({part,path:path.join(f.root,`${part}.mp4`),sizeBytes:17,sha256:'a'.repeat(64),
         validatedAt:new Date().toISOString(),segmentCount:1,sourceDimensions:[part==='shape1'?'64x36':'36x64']});
     f.database.saveProductionArtifactSet(recorded.id,artifact('shape1'),[artifact('shape2')],'resolution-policy-v6: fixture');
@@ -247,7 +247,7 @@ test('a short part pools independently while the longer compatible job continues
     assert.deepEqual(f.database.listVerifiedUploadParts(recorded.id).map(p=>p.part).sort(),['shape1','shape2']);
 });
 
-test('verification covers every original only after the complete joined upload is verified',async t=>{
+test('verification covers every backup only after the complete joined upload is verified',async t=>{
     const f=await fixture(t);const a=await f.add();const b=await f.add();
     const result=await maintainAutomaticShorts(f.database,f.config,f.resolver);
     assert.equal(f.database.get(a.id).state,'short_joined');
@@ -264,7 +264,7 @@ test('verification covers every original only after the complete joined upload i
     assert.equal(f.database.getUploadIdentity(a.id),null);
 });
 
-test('multi-shape originals need a verified batch for each of their compatible parts',async t=>{
+test('multi-shape backups need a verified batch for each of their compatible parts',async t=>{
     const f=await fixture(t);
     const multi=await f.add('alice',[[64,36,55],[36,64,55]]);
     await f.add('alice',[[64,36,70]]);await f.add('alice',[[36,64,70]]);
@@ -277,7 +277,7 @@ test('multi-shape originals need a verified batch for each of their compatible p
     assert.equal(f.database.listVerifiedUploadParts(multi.id).length,2);
 });
 
-test('removal of a verified batch revokes every original without erasing the shared receipt',async t=>{
+test('removal of a verified batch revokes the coverage of every backup without erasing the shared receipt',async t=>{
     const f=await fixture(t);const a=await f.add();const b=await f.add();
     const result=await maintainAutomaticShorts(f.database,f.config,f.resolver);
     const batch=result.joined[0];await f.verified(batch,'987');
@@ -292,7 +292,7 @@ test('removal of a verified batch revokes every original without erasing the sha
     raw.close();
 });
 
-test('a newly changed original invalidates joined authority before conversion or upload',async t=>{
+test('a newly changed backup invalidates joined authority before conversion or upload',async t=>{
     const f=await fixture(t);const a=await f.add();await f.add();
     const result=await maintainAutomaticShorts(f.database,f.config,f.resolver);
     await writeFile(path.join(a.source,'0.ts'),'changed bytes');

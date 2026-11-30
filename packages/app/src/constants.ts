@@ -4,10 +4,19 @@ export type Provider = LocalProvider;
 
 const mediaOrigin = '';
 
+// A recording's variants: its backup and its edited version (saved or cut).
 export const VIDEO_TYPE = {
-	ORIGINAL: 'original',
+	BACKUP: 'backup',
 	EDITED: 'edited'
 } as const;
+
+// A video type as the server's list or a page address names it. The server lists a backup as
+// "original" (the phone apps installed in production match that literal), and older page
+// addresses say so too; the page calls it backup.
+export function videoType(value: unknown): (typeof VIDEO_TYPE)[keyof typeof VIDEO_TYPE] | null {
+	if (value === VIDEO_TYPE.BACKUP || value === 'original') return VIDEO_TYPE.BACKUP;
+	return value === VIDEO_TYPE.EDITED ? VIDEO_TYPE.EDITED : null;
+}
 
 export const STORAGE_KEYS = {
 	PROGRESS_PREFIX: 'video-progress-',
@@ -17,7 +26,7 @@ export const STORAGE_KEYS = {
 export const API = {
 	VIDEOS: '/api/videos',
 	EDIT: '/api/edit',
-	ORIGINAL: (filename: string) => `/api/videos/${encodeURIComponent(filename)}/original`,
+	BACKUP: (filename: string) => `/api/videos/${encodeURIComponent(filename)}/backup`,
 	EDITED: (filename: string) => `/api/videos/${encodeURIComponent(filename)}/edited`,
 	HLS_PLAYLIST: (provider: string, filename: string) =>
 		`${mediaOrigin}/hls/${encodeURIComponent(provider)}/${encodeURIComponent(filename)}/playlist.m3u8`

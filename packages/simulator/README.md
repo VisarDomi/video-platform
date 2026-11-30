@@ -9,7 +9,7 @@ pipeline:
   ladders, stream ends and damaged segments.
 - **A file host** serves prepared files through signed, short-lived links on a
   second host, with byte ranges and stalled or cut transfers.
-- **Two upload destinations**: `form-host`, driven through its web pages by a
+- **Two upload destinations** (third-party video hosts): `form-host`, driven through its web pages by a
   browser, and `api-host`, an API with tokens and resumable uploads. Both
   process, publish, refuse, rename and remove videos the way the pipeline must
   survive.

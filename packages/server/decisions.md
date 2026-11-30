@@ -64,14 +64,14 @@ Processing a pending recording (`processFinalizedRecording`):
    carry a few corrupted macroblocks) and is an info line.
 
 Finalization may rewrite `playlist.m3u8` and create lossless sample-copy
-fragments/init maps. It never discards captured media or moves/deletes an original.
+fragments/init maps. It never discards captured media or moves/deletes a file of the backup.
 The original playlist, source fingerprints, generated-file hashes and prepared/
 published phase are durably journaled in `finalization_meta` before publication.
 Generated files are fsynced and linked exclusively; the playlist is replaced only
 after all outputs are durable and source identity is rechecked. Restarting after
 either publication boundary completes idempotently. A user-modified playlist or
 source is never restored/overwritten. Pending-to-visible rename uses the same
-logical journal key. Retained originals are not unexpected unreferenced files.
+logical journal key. Retained captured fragments are not unexpected unreferenced files.
 
 The report (version 2, validator revision 5) has status `ready` (published,
 possibly with `warnings`), `empty` (no playlist entries), or `failed`. `failed`
@@ -114,9 +114,9 @@ cannot become a false error. Demuxer and decoder errors are failures.
 
 ## A recording's checkpoint moves with it
 
-Saving (OK in the viewer and the phone app), trashing and restoring move a recording's folder
-with a rename, which keeps its playlist byte for byte, so the validation still holds: the
-`ready` checkpoint is written under the destination before the rename, both folders are synced
+Saving (OK in the viewer and the phone app), trashing and returning to the backup move a
+recording's folder with a rename, which keeps its playlist byte for byte, so the validation
+still holds: the `ready` checkpoint is written under the new path before the rename, both folders are synced
 after it, and only then is the old row cleared. A saved recording is therefore as eligible for
 upload as a cut one; a cut writes its own checkpoint by derivation. A power cut at any point
 leaves the folder with a checkpoint wherever it is (at worst an extra row for a path that does

@@ -28,9 +28,9 @@ test('real local MP4 and HLS headers expose display dimensions without playback'
 });
 test('dimension backfill does not block lists, publishes changes and survives restart',async t=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'dimension-index-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const dirs={live:path.join(root,'live'),original:path.join(root,'original'),edited:path.join(root,'edited')};
+ const dirs={live:path.join(root,'live'),backup:path.join(root,'backup'),edited:path.join(root,'edited')};
  for(const dir of Object.values(dirs))await mkdir(dir,{recursive:true});
- await mkdir(path.join(dirs.original,'recording'));await writeFile(path.join(dirs.original,'recording','playlist.m3u8'),'#EXTM3U\n#EXTINF:1,\nseg.ts\n#EXT-X-ENDLIST\n');
+ await mkdir(path.join(dirs.backup,'recording'));await writeFile(path.join(dirs.backup,'recording','playlist.m3u8'),'#EXTM3U\n#EXTINF:1,\nseg.ts\n#EXT-X-ENDLIST\n');
  let deliver;const ready=new Promise(resolve=>{deliver=resolve});let calls=0;
  const state=path.join(root,'index.json');const index=new ProviderIndex('live-c',dirs,state,async()=>{calls++;return ready});
  const before=await index.videos();assert.equal(before.length,1);assert.equal(before[0].width,undefined);

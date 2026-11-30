@@ -205,7 +205,8 @@ public reference:
 
 ## Destinations
 
-A destination is where finished recordings are uploaded (`DestinationPlugin` from `sdk`).
+A destination is the plug-in for a third-party video host, where each recording's converted
+copy is uploaded and kept as its offsite copy (`DestinationPlugin` from `sdk`).
 The core owns attempts, the byte budget, retries, daily verification, removal bans and
 receipt-matched cleanup; the plug-in speaks its site's protocol. Two public references:
 
@@ -229,7 +230,7 @@ The rules every destination keeps:
 - **Failures are typed**: `MetadataRejectedError` (the phrases are learned),
   `HumanActionRequiredError` (a refused password, a daily limit), `ProviderSessionLostError`
   (signed out where the plug-in may not sign in), `UploadTransportError` with
-  `acceptanceUnknown` when the destination may hold the file.
+  `acceptanceUnknown` when the third-party host may hold the file.
 - `probe` returns `"online"` only when the best rendition actually answers; `"missing"`
   with `removed: true` only when the complete list lacks the video.
 

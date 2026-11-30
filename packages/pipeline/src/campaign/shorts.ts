@@ -79,7 +79,7 @@ export async function poolRecordingPart(database: PipelineDatabase, recording: R
 export async function buildShortBatch(database: PipelineDatabase, config: PipelineConfig,
     parts: readonly ShortPart[], minimumSeconds: number, now = new Date()): Promise<Recording> {
     const first = database.get(parts[0].recordingId);
-    if (!first) throw new Error("Joined short has no original recording");
+    if (!first) throw new Error("Joined short has no backup recording");
     const provenance = database.getProvenance(first.id);
     if (!provenance) throw new Error("Joined shorts require their streamer's provenance");
     const signature = JSON.stringify(parts.map(p => [p.recordingId, p.part, p.sourceFingerprint, p.destinationProvider, p.durationSeconds]));

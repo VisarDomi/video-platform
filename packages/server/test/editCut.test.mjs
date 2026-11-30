@@ -97,7 +97,7 @@ test("a cut a power cut interrupted mid-build is undone at the next start: every
     assert.equal(await cutRequest(name, [segment(4), segment(5)]), "cut");
 });
 
-test("a cut a power cut interrupted after publishing moves its original to the trash at the next start", async () => {
+test("a cut a power cut interrupted after publishing moves the rest of its backup to the trash at the next start", async () => {
     const name = "2026-11-27 163000 channel-e";
     const source = await recording(name, 4);
     const final = path.join(paths.edited, name);

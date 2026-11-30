@@ -81,7 +81,7 @@ test("saving a recording moves its checkpoint, so the pipeline can upload it", a
     store.write(source, playlistFingerprint(PLAYLIST), ready(source));
     store.close();
 
-    await moveVideo({ filename: name, provider: "live-a", type: "original", dirPath: source }, "edited",
+    await moveVideo({ filename: name, provider: "live-a", type: "backup", dirPath: source }, "edited",
         { finalizationDatabasePath: database });
 
     const saved = path.join(paths.edited, name);
@@ -100,7 +100,7 @@ test("saving a recording moves its checkpoint, so the pipeline can upload it", a
     // A recording that never had one moves as before, with nothing invented for it.
     const bare = path.join(paths.downloaded, "2026-11-21 090000 alias");
     await recording(bare);
-    await moveVideo({ filename: path.basename(bare), provider: "live-a", type: "original", dirPath: bare }, "edited",
+    await moveVideo({ filename: path.basename(bare), provider: "live-a", type: "backup", dirPath: bare }, "edited",
         { finalizationDatabasePath: database });
     const check = new FinalizationCheckpointStore(database);
     try {

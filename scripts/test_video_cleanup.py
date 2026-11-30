@@ -53,7 +53,7 @@ class CleanupTests(unittest.TestCase):
         self.id = "2026-01-01 120000 fixture"
         self.source = self.sources / "live-a/edited" / self.id
         self.source.mkdir(parents=True)
-        (self.source / "one.ts").write_bytes(b"original media")
+        (self.source / "one.ts").write_bytes(b"backup media")
         (self.source / "init.mp4").write_bytes(b"init bytes")
         (self.source / "playlist.m3u8").write_text('#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:3,\none.ts\n#EXT-X-ENDLIST\n')
         fingerprint = cleanup.source_evidence(self.source)["fingerprint"]
@@ -120,7 +120,7 @@ class CleanupTests(unittest.TestCase):
         self.execute("DELETE FROM remote_uploads")
         self.assertEqual(cleanup.run(self.args("move-recordings"))["eligible_count"], 0)
 
-    def test_joined_receipt_covers_original_only_after_batch_verification(self):
+    def test_joined_receipt_covers_backup_only_after_batch_verification(self):
         self.execute('CREATE TABLE short_parts(recording_id TEXT, part TEXT, batch_id TEXT, verified INTEGER)')
         batch_id = '2026-01-01 120000 fixture joined-123'
         self.execute('INSERT INTO recordings SELECT ?,provider,source_kind,?, ?,source_fingerprint,?,NULL FROM recordings WHERE id=?',
@@ -133,7 +133,7 @@ class CleanupTests(unittest.TestCase):
         self.execute("UPDATE recordings SET state='upload_uncertain' WHERE id=?", (batch_id,))
         self.assertEqual(cleanup.run(self.args('move-recordings'))['eligible_count'], 0)
 
-    def test_removed_joined_upload_keeps_its_original(self):
+    def test_removed_joined_upload_keeps_its_backup(self):
         self.execute('CREATE TABLE short_parts(recording_id TEXT, part TEXT, batch_id TEXT, verified INTEGER)')
         batch_id = '2026-01-01 120000 fixture joined-123'
         self.execute('INSERT INTO recordings SELECT ?,provider,source_kind,?, ?,source_fingerprint,?,NULL FROM recordings WHERE id=?',
@@ -173,7 +173,7 @@ class CleanupTests(unittest.TestCase):
             self.assertEqual(cleanup.run(self.args(mode))["eligible_count"], 0)
 
     def test_changed_source_and_unreferenced_media_stay(self):
-        (self.source / "one.ts").write_bytes(b"changed original")
+        (self.source / "one.ts").write_bytes(b"changed backup")
         self.assertEqual(cleanup.run(self.args("move-recordings"))["eligible_count"], 0)
         fingerprint = cleanup.source_evidence(self.source)["fingerprint"]
         self.execute("UPDATE recordings SET source_fingerprint=?", (fingerprint,))
@@ -185,13 +185,13 @@ class CleanupTests(unittest.TestCase):
         os.utime(self.source / "one.ts", ns=(1759971573965999908, 1759971573965999908))
         os.utime(self.source / "init.mp4", ns=(1759971573000000000, 1759971573000000000))
         expected = hashlib.sha256((self.source / "playlist.m3u8").read_bytes())
-        expected.update(("\0one.ts\0" + str(len(b"original media")) + "\0" + "1759971573966").encode())
+        expected.update(("\0one.ts\0" + str(len(b"backup media")) + "\0" + "1759971573966").encode())
         expected.update(("\0init.mp4\0" + str(len(b"init bytes")) + "\0" + "1759971573000").encode())
         self.assertEqual(cleanup.source_evidence(self.source)["fingerprint"], expected.hexdigest())
 
-    def test_same_name_raw_folder_is_not_the_uploaded_edited_source(self):
-        raw = self.sources / "live-a/downloaded" / self.id
-        raw.mkdir(parents=True)
+    def test_same_name_backup_folder_is_not_the_uploaded_edited_source(self):
+        backup = self.sources / "live-a/downloaded" / self.id
+        backup.mkdir(parents=True)
         result = cleanup.run(self.args("move-recordings"))
         self.assertEqual(result["eligible_count"], 1)
         self.assertEqual(result["skipped"]["different_folder_from_uploaded_source"], 1)
@@ -226,7 +226,7 @@ class CleanupTests(unittest.TestCase):
         result = cleanup.run(self.args("move-recordings", False))
         self.assertEqual(result["moved_count"], 1)
         target = self.args("move-recordings").destination / "live-a/edited" / self.id
-        self.assertEqual((target / "one.ts").read_bytes(), b"original media")
+        self.assertEqual((target / "one.ts").read_bytes(), b"backup media")
         self.assertTrue((target / "init.mp4").is_file())
         self.assertFalse(self.source.exists())
 
@@ -268,7 +268,7 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(result["moved_count"], 0)
         self.assertTrue(self.conversion.exists())
 
-    def test_retired_conversion_requires_unchanged_original(self):
+    def test_retired_conversion_requires_unchanged_backup(self):
         history = self.db_path.parent / "history/production-v5"
         history.mkdir(parents=True)
         snapshot = sqlite3.connect(history / "snapshot.sqlite")

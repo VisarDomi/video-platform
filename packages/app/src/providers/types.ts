@@ -16,7 +16,7 @@ export interface LocalVideoProvider {
 	fetchVideos(after?: string, signal?: AbortSignal): Promise<Video[]>;
 	save(video: Video): Promise<void>;
 	edit(video: Video, segments: string[]): Promise<void>;
-	returnOriginal(video: Video): Promise<void>;
+	returnToBackup(video: Video): Promise<void>;
 }
 
 // A streamer in one of the PC's download lists.

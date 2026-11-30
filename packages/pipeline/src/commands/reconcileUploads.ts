@@ -15,10 +15,10 @@ async function retrySourceUnchanged(database: PipelineDatabase, id: string): Pro
     const inspection=await inspectFinalizedRecording(recording.sourcePath,recording.provider,recording.sourceKind);
     if(inspection.status!=='finalized' || inspection.recording.sourceFingerprint!==recording.sourceFingerprint) return false;
     for(const member of database.shortParts(undefined,id)) {
-        const original=database.get(member.recordingId);
-        if(!original || original.sourceFingerprint!==member.sourceFingerprint
-            || database.shortParts(undefined,original.id).length
-            || !await retrySourceUnchanged(database,original.id)) return false;
+        const backup=database.get(member.recordingId);
+        if(!backup || backup.sourceFingerprint!==member.sourceFingerprint
+            || database.shortParts(undefined,backup.id).length
+            || !await retrySourceUnchanged(database,backup.id)) return false;
     }
     return true;
 }
@@ -88,9 +88,9 @@ export async function reconcileDueUploads(config: PipelineConfig, now = new Date
                         const ready=await retrySourceUnchanged(database,confirmation.recordingId);
                         const queued=database.retryAcceptedConversion(confirmation.attemptId,ready,
                             ready ? 'not playable seven days after acceptance; convert and upload again'
-                                : 'not playable after seven days; original source missing or changed, history retained',now);
+                                : 'not playable after seven days; backup missing or changed, history retained',now);
                         if(queued || !ready) {
-                            if(!queued) database.postponeConfirmation(confirmation.attemptId,'retry awaits unchanged original; continue remote verification',now);
+                            if(!queued) database.postponeConfirmation(confirmation.attemptId,'retry awaits an unchanged backup; continue remote verification',now);
                             results.push({recordingId:confirmation.recordingId,disposition:queued?'conversion_retry_queued':'retry_source_unavailable',remoteId:id});
                             return;
                         }
