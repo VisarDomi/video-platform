@@ -177,8 +177,7 @@ try:
         time.sleep(1.5)
 
     if args.save:
-        # The server lists a backup as "original" (for installed apps) or "backup".
-        backup = next((v["filename"] for v in videos if v["type"] in ("original", "backup") and not v.get("isLive")), None)
+        backup = next((v["filename"] for v in videos if v["type"] == "backup" and not v.get("isLive")), None)
         assert backup, "no finished backup to save"
         open_recording(backup, "backup")
         save = wait(lambda: next((item for item in labels() if item.get("text") == "✅"), None), "the save button")

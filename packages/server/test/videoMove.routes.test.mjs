@@ -1,5 +1,5 @@
 // POST /api/videos/:filename/:destination moves a recording between the backup, edited/ and
-// the trash. Installed phone apps still name the backup "original"; that name is accepted too.
+// the trash.
 import assert from "node:assert/strict";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,15 +19,14 @@ const { libraryIndex } = await import("../dist/services/video/library-index.js")
 
 const present = (folder) => access(folder).then(() => true, () => false);
 
-test("a request's destination: backup, edited and trash, with the installed apps' \"original\" read as backup", () => {
+test("a request's destination: backup, edited or trash", () => {
     assert.equal(requestedDestination("backup"), "backup");
-    assert.equal(requestedDestination("original"), "backup");
     assert.equal(requestedDestination("edited"), "edited");
     assert.equal(requestedDestination("trash"), "trash");
-    for (const other of ["Original", "downloaded", "", undefined, ["backup"]]) assert.equal(requestedDestination(other), null);
+    for (const other of ["original", "Original", "downloaded", "", undefined, ["backup"]]) assert.equal(requestedDestination(other), null);
 });
 
-test("a recording returns to the backup by either name, and an unknown destination is refused", async (t) => {
+test("a recording returns to the backup, and an unknown destination is refused", async (t) => {
     configureProviders(["live-a"]);
     const paths = getProviderPaths("live-a");
     const name = "2026-11-30 120000 alice";
@@ -46,9 +45,9 @@ test("a recording returns to the backup by either name, and an unknown destinati
     await new Promise((resolve) => server.once("listening", resolve));
     const move = (destination) => fetch(`http://127.0.0.1:${server.address().port}/api/videos/${encodeURIComponent(name)}/${destination}?provider=live-a`, { method: "POST" });
 
-    const legacy = await move("original");
-    assert.equal(legacy.status, 200);
-    assert.deepEqual(await legacy.json(), { success: true });
+    const returned = await move("backup");
+    assert.equal(returned.status, 200);
+    assert.deepEqual(await returned.json(), { success: true });
     assert.equal(await present(path.join(paths.downloaded, name)), true);
     assert.equal(await present(path.join(paths.edited, name)), false);
 

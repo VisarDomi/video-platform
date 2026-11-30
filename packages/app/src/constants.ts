@@ -10,9 +10,8 @@ export const VIDEO_TYPE = {
 	EDITED: 'edited'
 } as const;
 
-// A video type as the server's list or a page address names it. The server lists a backup as
-// "original" (the phone apps installed in production match that literal), and older page
-// addresses say so too; the page calls it backup.
+// A video type as the server's list or a page address names it; older page addresses name a
+// backup "original".
 export function videoType(value: unknown): (typeof VIDEO_TYPE)[keyof typeof VIDEO_TYPE] | null {
 	if (value === VIDEO_TYPE.BACKUP || value === 'original') return VIDEO_TYPE.BACKUP;
 	return value === VIDEO_TYPE.EDITED ? VIDEO_TYPE.EDITED : null;

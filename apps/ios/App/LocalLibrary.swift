@@ -8,10 +8,9 @@ enum LocalMediaKind: String, Sendable {
     var originalFile: Bool { self != .hls }
 }
 
-// A PC recording's variants: its backup (the unedited recording) and its edited copy. The PC
-// lists a backup row with the type "original", which phone apps installed before the name
-// changed compare literally; "original" and "backup" are the same variant everywhere here, and
-// the app itself says "backup" (rows it makes, keys, the route it calls).
+// A PC recording's variants: its backup (the unedited recording) and its edited copy. Lists
+// and keys saved by earlier versions (and earlier servers) name the backup "original"; the two
+// are the same variant everywhere here, and the app itself says "backup".
 enum RecordingVariant {
     static let backup = "backup"
     static let edited = "edited"

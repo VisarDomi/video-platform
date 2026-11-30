@@ -320,8 +320,7 @@ async function saveFinishedRecordings(sites, delayMs) {
         let videos;
         try { videos = await serverCall('GET', `/api/videos?provider=${encodeURIComponent(site)}`); } catch { continue; }
         for (const video of Array.isArray(videos) ? videos : []) {
-            // A backup's list row has type "original" (the server's LISTED_TYPES).
-            if (video?.type !== 'original' || video.isLive || typeof video.filename !== 'string') continue;
+            if (video?.type !== 'backup' || video.isLive || typeof video.filename !== 'string') continue;
             const key = `${site}/${video.filename}`;
             if (!firstSeen.has(key)) firstSeen.set(key, Date.now());
             if (Date.now() - firstSeen.get(key) < delayMs) continue;

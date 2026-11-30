@@ -20,7 +20,7 @@ test('only completed nonempty MP4 files are listed, with real size and cached du
     for(const name of ['a.mp4','b.MP4','c.mp4.part','c.mp4.part.retained-123','.hidden.mp4','empty.mp4','readme.txt','mp4'])await writeFile(path.join(f.directory,name),name==='empty.mp4'?'':'video-bytes');
     await mkdir(path.join(f.directory,'folder.mp4'));await writeFile(path.join(f.root,'outside.mp4'),'outside');await symlink(path.join(f.root,'outside.mp4'),path.join(f.directory,'link.mp4'));
     const rows=await f.library.videos();assert.ok(rows.every(row=>/^[a-f0-9]{24}$/.test(row.fileId)));
-    assert.deepEqual(rows.map(({fileId,...row})=>row),['a.mp4','b.MP4'].map(filename=>({filename,type:'original',size:11,duration:12.5,isLive:false})));
+    assert.deepEqual(rows.map(({fileId,...row})=>row),['a.mp4','b.MP4'].map(filename=>({filename,type:'backup',size:11,duration:12.5,isLive:false})));
     await f.library.refresh();assert.equal(probes,2,'unchanged files are not probed on every poll');
     await f.library.stop();const resumed=new MP4Library(f.directory,f.options);t.after(()=>resumed.stop());
     assert.equal((await resumed.videos()).length,2);assert.equal(probes,2,'restart reuses stat-matched duration cache');
@@ -35,7 +35,7 @@ test('atomic publication, file changes and manual deletion arrive through the re
     await writeFile(path.join(f.directory,'new.mp4'),'changed bytes');await f.library.refresh();
     const changed=await f.library.changes(published.revision,first.epoch);assert.equal(changed.changes.at(-1).item.size,13);
     await rm(path.join(f.directory,'new.mp4'));await f.library.refresh();
-    const removed=await f.library.changes(changed.revision,first.epoch);assert.deepEqual(removed.changes.at(-1).removed,{filename:'new.mp4',type:'original'});
+    const removed=await f.library.changes(changed.revision,first.epoch);assert.deepEqual(removed.changes.at(-1).removed,{filename:'new.mp4',type:'backup'});
     assert.deepEqual((await f.library.changes(undefined,'old epoch')).videos,[]);
 });
 test('every accepted original container is listed and restored; incomplete downloads remain private',async t=>{

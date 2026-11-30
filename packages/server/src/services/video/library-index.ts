@@ -69,9 +69,10 @@ async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T
     return results;
 }
 
-// A saved index file may name the backup kind "original" (as earlier versions wrote it); it is
-// read as `backup`, and the next save writes it so.
+// A saved index file may name the backup "original", in its kind and its listed type (as
+// earlier versions wrote it); both are read as `backup`, and the next save writes them so.
 function savedKind(kind: string): Kind { return kind === "original" ? "backup" : kind as Kind; }
+function savedType(type: string): types.ListedType { return (type === "original" ? constants.LISTED_TYPES.BACKUP : type) as types.ListedType; }
 
 export function key(filename: string, type: string): string { return filename + "\u001f" + type; }
 
@@ -233,7 +234,10 @@ export class ProviderIndex {
         try {
             const saved = JSON.parse(await fs.readFile(this.stateFile, "utf8")) as { revision: number; entries: Entry[] };
             this.revision = Number.isSafeInteger(saved.revision) ? saved.revision : 0;
-            for (const entry of saved.entries ?? []) this.entries.set(key(entry.filename, entry.type), { ...entry, kind: savedKind(entry.kind) });
+            for (const saved_ of saved.entries ?? []) {
+                const entry = { ...saved_, type: savedType(saved_.type), kind: savedKind(saved_.kind) };
+                this.entries.set(key(entry.filename, entry.type), entry);
+            }
         } catch { /* First start, or an unreadable file: rebuilt from the folders. */ }
     }
 

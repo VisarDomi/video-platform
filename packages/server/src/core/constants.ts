@@ -6,11 +6,9 @@ export const VIDEO_TYPES = {
 } as const;
 
 // The `type` a list row carries (GET /api/videos, /api/videos/changes, the file-host library).
-// A backup is listed as "original": the phone apps installed in production compare rows by
-// that literal until they are re-pushed, and the list index stores rows in this form.
 export const LISTED_TYPES = {
-    BACKUP: "original",
-    EDITED: "edited",
+    BACKUP: VIDEO_TYPES.BACKUP,
+    EDITED: VIDEO_TYPES.EDITED,
 } as const;
 
 export const DESTINATIONS = {

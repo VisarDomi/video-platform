@@ -35,9 +35,9 @@ test("the index lists, follows changes, long-polls and survives a restart", asyn
     t.after(() => index.stop());
     const videos = await index.videos();
     assert.deepEqual(videos.map(v => [v.filename, v.type, v.duration, v.isLive]), [
-        ["2026-01-01 100000 alice", "original", 30, false],
+        ["2026-01-01 100000 alice", "backup", 30, false],
         ["2026-01-02 100000 bob", "edited", 5, false],
-        ["2026-01-03 100000 carol", "original", 0, true],
+        ["2026-01-03 100000 carol", "backup", 0, true],
     ]);
     assert.deepEqual((await index.videos("2026-01-02")).map(v => v.filename), ["2026-01-02 100000 bob", "2026-01-03 100000 carol"]);
 
@@ -55,12 +55,11 @@ test("the index lists, follows changes, long-polls and survives a restart", asyn
         "A live recording that finished is updated in place");
     assert.equal(finished.videos, undefined);
 
-    // A save moves the folder to edited: the backup goes, the edited arrives (a backup is listed
-    // as "original": constants.LISTED_TYPES).
+    // A save moves the folder to edited: the backup goes, the edited arrives.
     await rename(path.join(dirs.backup, "2026-01-01 100000 alice"), path.join(dirs.edited, "2026-01-01 100000 alice"));
     await index.refresh();
     const moved = await index.changes(finished.revision, first.epoch);
-    assert.deepEqual(moved.changes.filter(c => c.removed).map(c => [c.removed.filename, c.removed.type]), [["2026-01-01 100000 alice", "original"]]);
+    assert.deepEqual(moved.changes.filter(c => c.removed).map(c => [c.removed.filename, c.removed.type]), [["2026-01-01 100000 alice", "backup"]]);
     assert.deepEqual(moved.changes.filter(c => c.item).map(c => [c.item.filename, c.item.type]), [["2026-01-01 100000 alice", "edited"]]);
     assert.deepEqual((await index.changes(moved.revision, first.epoch, 0)).changes, [], "Up to date: no changes, no wait");
 
@@ -71,12 +70,12 @@ test("the index lists, follows changes, long-polls and survives a restart", asyn
     assert.deepEqual((await reopened.videos()).map(v => [v.filename, v.type, v.duration]), [
         ["2026-01-01 100000 alice", "edited", 30],
         ["2026-01-02 100000 bob", "edited", 5],
-        ["2026-01-03 100000 carol", "original", 12],
+        ["2026-01-03 100000 carol", "backup", 12],
     ]);
     assert.ok(reopened.currentRevision >= moved.revision, "The revision survives a restart");
 });
 
-test("a saved index that names the backup kind \"original\" is read as backup, without a rescan of its playlists", async (t) => {
+test("a saved index that names the backup \"original\" (kind and type) is read as backup, without a rescan of its playlists", async (t) => {
     const { dirs, add, state } = await fixture(t);
     const name = "2026-01-01 100000 alice";
     await add(dirs.backup, name, playlist(10, 20));
@@ -88,7 +87,7 @@ test("a saved index that names the backup kind \"original\" is read as backup, w
     ] }));
     const index = new ProviderIndex("live-a", dirs, state);
     t.after(() => index.stop());
-    assert.deepEqual((await index.videos()).map(v => [v.filename, v.type, v.duration]), [[name, "original", 99]]);
+    assert.deepEqual((await index.videos()).map(v => [v.filename, v.type, v.duration]), [[name, "backup", 99]]);
     assert.equal(index.currentRevision, 7, "no change recorded");
     await index.refresh();
     assert.equal(index.currentRevision, 7);
