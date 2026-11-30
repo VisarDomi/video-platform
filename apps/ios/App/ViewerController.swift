@@ -1120,18 +1120,18 @@ final class ViewerController: UIViewController, UIScrollViewDelegate, UIGestureR
                                             keep: Set(keep), scale: scale)
                     try await ViewerPC.cut(video, keep: keep)
                 }
-                replaceCurrent(video.withVariant("edited"), replacing: video)
+                replaceCurrent(video.withVariant(RecordingVariant.edited), replacing: video)
                 pendingCut = nil
             } catch { pendingCut = nil; mutationFailed(error) }
         }
     }
 
-    func overlayReturnOriginal() {
+    func overlayReturnToBackup() {
         guard let video = currentVideo, video.edited else { return }
         Task {
             do {
-                try await ViewerPC.returnOriginal(video)
-                replaceCurrent(video.withVariant("original"), replacing: video)
+                try await ViewerPC.returnToBackup(video)
+                replaceCurrent(video.withVariant(RecordingVariant.backup), replacing: video)
             } catch { mutationFailed(error) }
         }
     }
@@ -1141,7 +1141,7 @@ final class ViewerController: UIViewController, UIScrollViewDelegate, UIGestureR
     private struct PendingCut { let key: String; let segments: [VariantPosition.Segment]; let keep: Set<String>; let scale: Double }
     private var pendingCut: PendingCut?
 
-    // OK and Return Original move the same playlist: the moment stays. A cut maps it through its
+    // OK and Return to backup move the same playlist: the moment stays. A cut maps it through its
     // kept segments. A variant changed elsewhere that is shorter than the moment starts over.
     private func variantStart(from old: ViewerVideo, to new: ViewerVideo, at time: Double) -> Double {
         guard time.isFinite, time > 0 else { return 0 }

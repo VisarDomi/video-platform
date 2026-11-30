@@ -2,7 +2,7 @@
 
 One engine builds every app of Video Vault, a self-hosted backup for live video: native lists
 with a native viewer over them, playing the PC's backups, a file host's original files, a site's
-own streams or the offsite copies on the video host. No app shows a website.
+own streams or the offsite copies on a third-party host. No app shows a website.
 
 | Folder | What it is |
 |---|---|
@@ -24,7 +24,7 @@ The demo's apps, against the simulated tennis broadcasters, file host and video 
 | Deucecast local | `live-c-local` | The same for Deucecast (site C, `fmp4-live`) |
 | Kitbag local | `files-local` | The original files the PC's file-host queue copied from Kitbag (`file-host`), from the PC's file-host service: played as they are, renamed on the PC (✏️) |
 | Baseline | `live-a` | Baseline itself (`Providers/live`), in two views: the list of followed players who are live now, and the stream, playing with short-lived stream tokens, where "+" puts the player on the PC's Baseline download list (and follow). It hosts three Safari web extensions: **Netcord live** and **Deucecast live** (a download-list bar on a player's page) and **Kitbag to PC** (a file page's Download button sends the file to the PC's file-host queue) |
-| Offsite | `offsite` | The offsite copies (`Providers/offsite`): the videos the pipeline uploaded to the demo's destination, Clipyard (`form-host`) or Reelbase (`api-host`), listed natively, oldest first, and played from the destination. It only shows them: the backups stay on the PC, and nothing deletes one |
+| Offsite | `offsite` | The offsite copies (`Providers/offsite`): the converted copies the pipeline uploaded to the demo's third-party host (its destination), Clipyard (`form-host`) or Reelbase (`api-host`), listed natively, oldest first, and played from the host. It only shows them: the backups stay on the PC, and nothing deletes one |
 
 The live app's session is the phone's own token family. The first one comes from the PC
 (`LivePCLogin.swift`, the server's `/api/<site>/phone-session`): the PC signs in with its own
@@ -32,7 +32,7 @@ account and asks the site for a family for the phone, hands it over once under a
 request ID, and keeps none of it. From then on the phone renews it itself, one refresh at a
 time, saving each rotated refresh token before it uses the new session.
 
-Offsite signs in from the PC too, in whichever way the destination allows
+Offsite signs in from the PC too, in whichever way the third-party host allows
 (`OffsiteSources.swift`). It asks the PC which destination it serves a sign-in for (the PC
 serves one only for the destinations in its sites file, so the demo's `DEMO_DESTINATION`
 decides):
@@ -154,12 +154,20 @@ fresh start reuses: `ts-live` for Baseline, `form-host` and `api-host` for Offsi
   before its item loads, and its neighbours load once it plays. A neighbour is parked paused at
   its saved position with two seconds ahead, so a swipe starts at once without hidden
   neighbours downloading beside the watched video. See "Opening and scrubbing speed" below.
-- **OK, Cut and Return Original** keep the moment being watched (`VariantPosition.swift`): OK
-  and Return Original move the same playlist, so playback continues at the same second; a cut
+- **OK, Cut and Return to backup** (🔄) keep the moment being watched (`VariantPosition.swift`):
+  OK and Return to backup move the same playlist between the backup and its edited copy, so
+  playback continues at the same second; a cut
   keeps whole segments in order, so a moment inside a kept one keeps its place in it and one in
   a removed stretch continues at the next kept moment. The variant replaces the recording
   atomically (layout slot, reserved geometry, player and checkpoint), whether the action's
-  acknowledgement or the PC's change feed arrives first.
+  acknowledgement or the PC's change feed arrives first. Return to backup calls
+  `POST /api/videos/<filename>/backup`.
+- **The backup's two names.** The PC lists a backup row with the type `"original"` (phone apps
+  installed before the name changed compare that literal); the app reads `"original"` and
+  `"backup"` as the same variant (`RecordingVariant`: list rows, the change feed, keys,
+  acknowledged variants) and says `"backup"` itself, so the PC can list `"backup"` once every
+  installed app has this engine. Saved list places, viewer checkpoints and dimensions keyed by
+  the old name read as the backup's.
 - **Lists** (`App/VideoList.swift`) show a 52-point row per video with its name (red while
   recording or live, orange when edited), duration and size; the last viewed row is
   highlighted. The list's place is kept across kills. A new list keeps the rows on screen in
@@ -238,7 +246,7 @@ simulator builds only) and leave a screenshot per step and a `report.json`:
 
 - `check-local.py`: any local app (recordings or original files): the list matches the
   server's, the first video plays, the next one, zoom, back to it highlighted, a recording still
-  being captured plays at its live edge; `--save` saves the first original recording with ✅ and
+  being captured plays at its live edge; `--save` saves the first finished backup with ✅ and
   waits for the server to list it as kept; `--offline` expects the list's failure message with
   the PC unreachable.
 - `check-live.py`: from a fresh install the PC signs the phone in, the followed streams list

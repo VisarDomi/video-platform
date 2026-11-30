@@ -59,7 +59,7 @@ try:
         mutations = []
         if kinds[provider] == 'recordings':
             action('feed-scroll', delta=70)
-            for operation, variant in [('ok', 'edited'), ('return', 'original'), ('cut', 'edited'), ('return', 'original')]:
+            for operation, variant in [('ok', 'edited'), ('return', 'backup'), ('cut', 'edited'), ('return', 'backup')]:
                 before_edit = action('navigation-edit-start')
                 if operation == 'cut': action('navigation-edit-arrival', type=variant)
                 after_edit = action('navigation-edit-finish', type=variant)
@@ -76,7 +76,7 @@ try:
             assert moved['viewer'] != 'Video 050.mp4' and finished['viewer'] == moved['viewer'], (moved, finished)
             assert all(abs(a-b) < .5 for a,b in zip(moved['viewerState']['picture'], finished['viewerState']['picture'])), (moved, finished)
             action('navigation-open', row=50)
-            action('navigation-edit-start'); action('navigation-edit-finish', type='original')
+            action('navigation-edit-start'); action('navigation-edit-finish', type='backup')
             opened = action('navigation-state')
         for _ in range(3):
             back = action('navigation-back')

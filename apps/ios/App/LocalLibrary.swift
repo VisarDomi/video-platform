@@ -8,6 +8,24 @@ enum LocalMediaKind: String, Sendable {
     var originalFile: Bool { self != .hls }
 }
 
+// A PC recording's variants: its backup (the unedited recording) and its edited copy. The PC
+// lists a backup row with the type "original", which phone apps installed before the name
+// changed compare literally; "original" and "backup" are the same variant everywhere here, and
+// the app itself says "backup" (rows it makes, keys, the route it calls).
+enum RecordingVariant {
+    static let backup = "backup"
+    static let edited = "edited"
+
+    static func normalized(_ type: String) -> String { type == "original" ? backup : type }
+
+    // A saved key "<identity>\u{1F}<type>" (list place, viewer checkpoint, dimensions) as this
+    // version writes it: an older "original" key reads as the backup's.
+    static func normalizedKey(_ key: String) -> String {
+        let legacy = "\u{1F}original"
+        return key.hasSuffix(legacy) ? String(key.dropLast(legacy.count)) + "\u{1F}" + backup : key
+    }
+}
+
 // A recording as the PC lists it.
 struct ServerVideo: Codable, Sendable, Equatable {
     var filename: String
@@ -21,7 +39,9 @@ struct ServerVideo: Codable, Sendable, Equatable {
     var videoCodec: String? = nil
     var frameRate: Double? = nil
 
-    var key: String { (fileId ?? filename) + "\u{1F}" + type }
+    // The variant, whichever name the PC listed it by.
+    var variant: String { RecordingVariant.normalized(type) }
+    var key: String { (fileId ?? filename) + "\u{1F}" + variant }
 
     // The PC's order: the filename's UTF-16 code units (JavaScript's `<`), then the type.
     static func precedes(_ a: ServerVideo, _ b: ServerVideo) -> Bool {
@@ -114,22 +134,24 @@ func mergingLocalVideos(_ current: [ServerVideo], _ set: ChangeSet) -> [ServerVi
     if let videos = set.videos { return videos.sorted(by: ServerVideo.precedes) }
     var items = current
     for change in set.changes ?? [] {
-        if let removed = change.removed { items.removeAll { $0.filename == removed.filename && $0.type == removed.type } }
-        else if let item = change.item {
-            items.removeAll { $0.key == item.key || ($0.filename == item.filename && $0.type == item.type) }
+        if let removed = change.removed {
+            let variant = RecordingVariant.normalized(removed.type)
+            items.removeAll { $0.filename == removed.filename && $0.variant == variant }
+        } else if let item = change.item {
+            items.removeAll { $0.key == item.key || ($0.filename == item.filename && $0.variant == item.variant) }
             items.insert(item, at: items.insertionIndex(for: item))
         }
     }
     return items
 }
 
-// A variant change the viewer acknowledged (OK, Cut, Return original): the recording's row
+// A variant change the viewer acknowledged (OK, Cut, Return to backup): the recording's row
 // becomes that variant. The viewer knows the variant, not what the PC made of it (a cut is
 // shorter than the recording it came from), so a row of that variant the change feed already
 // brought stays as the PC listed it; otherwise the acknowledged row holds the place until the
 // feed's row replaces it.
 func acknowledgingLocalVariant(_ current: [ServerVideo], _ acknowledged: ServerVideo) -> [ServerVideo] {
-    let item = current.first { $0.filename == acknowledged.filename && $0.type == acknowledged.type } ?? acknowledged
+    let item = current.first { $0.filename == acknowledged.filename && $0.variant == acknowledged.variant } ?? acknowledged
     var items = current.filter { $0.filename != acknowledged.filename }
     items.insert(item, at: items.insertionIndex(for: item))
     return items
@@ -211,7 +233,7 @@ struct LocalAPI: Sendable {
         let parts = video.filename.split(separator: " ", omittingEmptySubsequences: false)
         let identifier = parts.count >= 3 ? parts[2...].joined(separator: " ") : video.filename
         var raw: [String: Any] = [
-            "filename": video.filename, "type": video.type, "size": video.size, "duration": video.duration, "isLive": video.isLive,
+            "filename": video.filename, "type": video.variant, "size": video.size, "duration": video.duration, "isLive": video.isLive,
             // `local` means the recording playlist/edit contract in the shared viewer.
             // Original files use its VOD playback path, without streamer/edit actions.
             "provider": provider, "local": mediaKind == .hls, "live": false,

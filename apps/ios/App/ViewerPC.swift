@@ -40,8 +40,8 @@ enum ViewerPC {
     static func cut(_ video: ViewerVideo, keep: [String]) async throws {
         try await request("api/edit", json: ["filename": video.filename, "segments": keep, "provider": video.provider])
     }
-    static func returnOriginal(_ video: ViewerVideo) async throws {
-        try await request("api/videos/\(video.filename)/original", query: ["provider": video.provider], post: true)
+    static func returnToBackup(_ video: ViewerVideo) async throws {
+        try await request("api/videos/\(video.filename)/backup", query: ["provider": video.provider], post: true)
     }
 
     // A download-list answer from either of the PC's addresses, read like `request`'s.

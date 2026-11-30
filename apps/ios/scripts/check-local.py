@@ -10,8 +10,8 @@ Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools)
 The app's server (Info.plist StartURL: the PC's server, https://localhost:29999, or for original
 files its file-host service, :29998) must answer on the Mac, e.g. the demo pod forwarded from the
 PC. It opens the list, the first video, the next one, zooms, returns; opens a recording being
-captured; with --save (recordings) it saves the first original with the save button (✅) and
-checks that the server now lists it as kept. With --offline it
+captured; with --save (recordings) it saves the first finished backup with the save button (✅)
+and checks that the server now lists it as kept (edited). With --offline it
 expects the list's failure message instead. Every step leaves a screenshot in DIR and the whole
 run a report.json; it fails on the first broken expectation. The app is uninstalled afterwards
 unless --keep.
@@ -31,7 +31,7 @@ parser.add_argument("--device", required=True)
 parser.add_argument("--app", required=True, help="the simulator build (.app)")
 parser.add_argument("--out", required=True)
 parser.add_argument("--cert", help="a root certificate the server's HTTPS chains to (added to the device once)")
-parser.add_argument("--save", action="store_true", help="also save the second recording (✅)")
+parser.add_argument("--save", action="store_true", help="also save a finished backup (✅)")
 parser.add_argument("--offline", action="store_true", help="the server is down: expect the failure message")
 parser.add_argument("--keep", action="store_true", help="leave the app installed")
 args = parser.parse_args()
@@ -177,15 +177,16 @@ try:
         time.sleep(1.5)
 
     if args.save:
-        original = next((v["filename"] for v in videos if v["type"] == "original" and not v.get("isLive")), None)
-        assert original, "no finished original to save"
-        open_recording(original, "original")
+        # The server lists a backup as "original" (for installed apps) or "backup".
+        backup = next((v["filename"] for v in videos if v["type"] in ("original", "backup") and not v.get("isLive")), None)
+        assert backup, "no finished backup to save"
+        open_recording(backup, "backup")
         save = wait(lambda: next((item for item in labels() if item.get("text") == "✅"), None), "the save button")
         hook("tap", **center(save))
-        kept = wait(lambda: any(v["filename"] == original and v["type"] == "edited" for v in library()),
-                    "the server listing " + original + " as kept", timeout=30)
+        kept = wait(lambda: any(v["filename"] == backup and v["type"] == "edited" for v in library()),
+                    "the server listing " + backup + " as kept", timeout=30)
         time.sleep(2)
-        shot("saved", video=original, viewer=state("list").get("viewer"), kept=kept)
+        shot("saved", video=backup, viewer=state("list").get("viewer"), kept=kept)
         hook("back")
         time.sleep(1.5)
 
