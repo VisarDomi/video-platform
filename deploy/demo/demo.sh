@@ -3,8 +3,10 @@
 # done. Stopping deletes everything the demo made; so does the next boot after a power cut, so a
 # demo never comes back by itself and never piles up backups (about 1 GB an hour per backed-up stream).
 #
-#   deploy/demo/demo.sh start [--hours N]   a fresh demo (the image rebuilt when the sources
-#                                           changed); it stops itself after N hours (default 8)
+#   deploy/demo/demo.sh start [--hours N] [--destination form-host|api-host]
+#                                           a fresh demo (the image rebuilt when the sources
+#                                           changed), uploading to Clipyard (form-host, the
+#                                           default) or Reelbase; it stops itself after N hours
 #   deploy/demo/demo.sh stop                the pod stopped, its volume and auto-stop removed
 #   deploy/demo/demo.sh status
 #   deploy/demo/demo.sh install             the boot cleanup (a user unit) and `video-demo` in
@@ -57,12 +59,15 @@ build() {
 
 # The pod's YAML, with the deployment's settings folder mounted when there is one.
 pod_yaml() {
-    local out=$1
-    python3 - "$here/video-vault-demo.yaml" "$out" "$config" <<'PY'
+    local out=$1 destination=$2
+    python3 - "$here/video-vault-demo.yaml" "$out" "$config" "$destination" <<'PY'
 import sys
-source, target, config = sys.argv[1:]
+source, target, config, destination = sys.argv[1:]
 text = open(source).read()
 import os
+setting = "        - name: DEMO_DESTINATION\n          value: form-host\n"
+assert text.count(setting) == 1, "DEMO_DESTINATION layout changed"
+text = text.replace(setting, setting.replace("form-host", destination))
 if os.path.isdir(config):
     mount = "        - { name: state, mountPath: /demo }\n"
     assert text.count(mount) == 1, "volumeMounts layout changed"
@@ -75,19 +80,21 @@ PY
 }
 
 start() {
-    local hours=8
+    local hours=8 destination=form-host
     while [ $# -gt 0 ]; do
         case "$1" in
             --hours) hours=$2; shift 2 ;;
+            --destination) destination=$2; shift 2 ;;
             *) say "unknown option $1"; exit 2 ;;
         esac
     done
     case "$hours" in ''|*[!0-9]*) say "--hours needs a whole number"; exit 2 ;; esac
+    case "$destination" in form-host|api-host) ;; *) say "--destination is form-host or api-host"; exit 2 ;; esac
     stop
     build
     local yaml
     yaml=$(mktemp --suffix=.yaml)
-    pod_yaml "$yaml"
+    pod_yaml "$yaml" "$destination"
     podman kube play --replace "$yaml" >/dev/null
     rm -f "$yaml"
     if [ "$hours" -gt 0 ]; then

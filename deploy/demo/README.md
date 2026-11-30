@@ -55,7 +55,8 @@ server's API as a cut that keeps every segment does (`DEMO_AUTO_SAVE_MINUTES`;
 
 Settings, in `video-vault-demo.yaml`:
 
-- `DEMO_DESTINATION`: `form-host` (default) or `api-host`.
+- `DEMO_DESTINATION`: `form-host` (Clipyard, the default) or `api-host` (Reelbase); `demo.sh start
+  --destination api-host` sets it.
 - `DEMO_CERT_HOSTS`: more names or addresses for the certificate, e.g. the PC's LAN address
   so a phone can open the website. Or mount a certificate the phone already trusts at
   `/demo/home/.local/share/mkcert/pwa` (`cert.pem`, `key.pem`).
@@ -74,7 +75,7 @@ the streams being backed up or watched cost CPU: the simulator serves the 120 pl
 and logs its ground truth only for the streams someone requests (`--publish requested`),
 about 7% of a core with 8 backups running and nothing with none. `deploy/demo/demo.sh`:
 
-- `start [--hours N]` stops any demo first and starts a fresh one: a new volume, the image
+- `start [--hours N] [--destination form-host|api-host]` stops any demo first and starts a fresh one: a new volume, the image
   rebuilt only when the sources changed (labelled with their hash). It stops itself after N
   hours (default 8; `--hours 0` never), a transient systemd timer.
 - `stop` stops the pod (SIGTERM: the supervisor ends the worker first and the simulator last,
