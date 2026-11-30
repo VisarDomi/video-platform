@@ -42,11 +42,19 @@ site refused a renewal: `reauthenticate`, `verification`) is logged as an error,
 investigate; a sign-in the session's ordinary renewal could have avoided is a bug to fix.
 Each completed renewal logs `Session renewed by refresh token in <n> ms`.
 
-The tokens are written to
-`~/.local/share/video-services/session/<account email>.json` through the core's
-`CredentialStore` (`packages/shared`), which the site's consumers read on every call
-for the account the sites file names (a site's capture and catalog through
-`ctx.credentials`, with headers from `auth.headersFor`).
+The tokens are written through the core's `CredentialStore` (`packages/shared`), which
+the site's consumers read on every call for the account the sites file names (a site's
+capture and catalog through `ctx.credentials`, with headers from `auth.headersFor`).
+The session (everything but the plug-in's `shortTokenFields`) is written to
+`~/.local/share/video-services/session/<account email>.json`, durably, whenever it
+changes. The short-lived tokens are written to the file of the same name in
+`$XDG_RUNTIME_DIR/video-services/session/`, a RAM file system the system empties at boot,
+without a flush; the store merges the two when a consumer reads.
+
+**Why:** a stream token lives 10 seconds. Flushing it every 5 seconds would make each
+renewal wait behind whatever else the disk is writing (a conversion's flush, held at the
+pipeline's write cap, can outlast the token), and after a power cut the token is useless
+anyway ([STORIES.md](../../docs/STORIES.md#stream-token-saves-waited-on-the-disk)).
 
 ## Persist a rotated refresh token before anything else
 
@@ -56,11 +64,13 @@ interruption cannot lose it (`test/session-refresh.test.mjs`). "Saved" means
 durable: the temporary file is fsynced before the rename and the directory after
 it, so a power cut right after a rotation cannot leave only the consumed token.
 
-The session and stream refresh loops share a per-account save queue. Each
-atomic write and rename finishes before the next save starts, so concurrent
-saves cannot share a temporary file or let an older snapshot replace a rotated
-refresh token (`test/session-save.test.mjs`). A failed write is logged and
-does not stop later saves.
+The session and stream refresh loops share a per-account queue for the session file.
+Each atomic write and rename finishes before the next save starts, so concurrent saves
+cannot share a temporary file or let an older snapshot replace a rotated refresh token. A
+session equal to the last one queued is not written again, so a stream-token save writes
+only to memory and never waits on a session save still being flushed, unless its answer
+brought a new session (`test/session-save.test.mjs`). A failed write is logged and does
+not stop later saves: the next save writes the session again.
 
 ## Auth queue: pass the full response, not just the body
 

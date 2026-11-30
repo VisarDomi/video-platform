@@ -259,14 +259,15 @@ export interface StoredCredentials {
     // The record the site's auth serialized, as last saved; null when there is none (no
     // file, unreadable or torn).
     record: Record<string, unknown> | null;
-    // When the auth daemon saved it, if recorded.
+    // When the auth daemon saved it (its short-lived tokens, when it has them), if recorded.
     writtenAtMs: number | null;
     // When it was read.
     readAtMs: number;
 }
 
 export interface CredentialSource {
-    // Reads the store on every call: the auth daemon replaces the record every few seconds.
+    // Reads the store on every call: the auth daemon replaces the short-lived tokens every
+    // few seconds. The record is the durable session with the short-lived tokens merged in.
     read(): Promise<StoredCredentials>;
 }
 
@@ -288,6 +289,11 @@ export interface SiteAuth {
     // are a contract with every consumer of the site's credentials.
     serializeTokens(bag: TokenBag): Record<string, unknown>;
     deserializeTokens(record: Record<string, unknown>): TokenBag | null;
+    // The record's fields that hold the short-lived tokens. The core keeps them in memory
+    // (a RAM file system its consumers read) and never writes them to the disk: they expire
+    // within seconds, so a power cut leaves nothing of theirs worth keeping, and their
+    // renewal never waits on the disk. Every other field is saved durably when it changes.
+    shortTokenFields: readonly string[];
     // A stored bag that has to sign in once more before use (e.g. an older format).
     needsSessionMigration?(bag: TokenBag): boolean;
     login(account: SiteAccount): Promise<TokenBag>;

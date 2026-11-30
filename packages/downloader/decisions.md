@@ -419,15 +419,15 @@ The channel list marks paid streams with `paid != 0`. Only entries with
 **Why:** A paid broadcast can be live while its HLS WebSocket handshake stays
 unavailable without payment.
 
-## No token cache: read from disk on every request
+## No token cache: read the credential store on every request
 
 A signed-in site's client reads tokens through its context's credentials (the core's
 credential store, `shared/src/credentialStore.ts`, mapped by the plug-in's own
-token code), which read the session file on every call. There is no
-watcher and no cache.
+token code), which read the session file and the short-lived tokens' file in memory on
+every call. There is no watcher and no cache.
 
 **Why:** Stream tokens live 10 seconds and are refreshed every 5. Any cache age
-is subtracted from the time left for the request; a disk read is cheap next to
+is subtracted from the time left for the request; a file read is cheap next to
 the network fetch that follows.
 
 ## Named timing constants

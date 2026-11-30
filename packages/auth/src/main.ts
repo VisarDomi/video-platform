@@ -25,7 +25,7 @@ async function main() {
     logger.info(`Found ${accounts.length} account(s). Initializing auth services...`);
     warnAboutUnrefreshedSessions(sites, accounts.map((account) => ({ site: account.provider, email: account.email })));
 
-    const store = new CredentialStore(getConfig().sessionPath);
+    const store = new CredentialStore(getConfig().sessionPath, getConfig().shortSessionPath);
     const authPromises = accounts.map(async (account) => {
         const site = sites.find((candidate) => candidate.id === account.provider);
         if (!site) {

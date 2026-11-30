@@ -1,8 +1,9 @@
 // Pinning tests for contracts other packages and production files depend on.
 // Change them only on purpose:
-//   - the session files of the core's credential store (session/<account>.json): a
-//     different path turns every playlist request of a signed-in site into a 401 loop (the account
-//     is the sites file's; a site's own field mapping is pinned with its plug-in);
+//   - the session files of the core's credential store (session/<account>.json, and the
+//     short-lived tokens' file of the same name in $XDG_RUNTIME_DIR/video-services/session):
+//     a different path turns every playlist request of a signed-in site into a 401 loop (the
+//     account is the sites file's; a site's own field mapping is pinned with its plug-in);
 //   - the recording identity: it decides which streamer a folder belongs to (the
 //     list line formats and source links moved with the site catalogs: they are
 //     pinned in private/test/pinsListsAndTokens.test.mjs, the pipeline's copy of the
@@ -21,6 +22,8 @@ import test from "node:test";
 const home = await mkdtemp(path.join(os.tmpdir(), "pins-shared-home-"));
 const otherDataRoot = await mkdtemp(path.join(os.tmpdir(), "pins-shared-data-"));
 process.env.HOME = home;
+const runtime = await mkdtemp(path.join(os.tmpdir(), "pins-shared-run-"));
+process.env.XDG_RUNTIME_DIR = runtime;
 process.env.VIDEO_SERVICES_DATA_ROOT = otherDataRoot;
 const {
     CredentialStore,
@@ -29,6 +32,7 @@ const {
 test.after(async () => {
     await rm(home, { recursive: true, force: true });
     await rm(otherDataRoot, { recursive: true, force: true });
+    await rm(runtime, { recursive: true, force: true });
 });
 
 // The session file name is the account's e-mail plus ".json"; this one is synthetic.
@@ -43,7 +47,7 @@ async function sessionFilePath(t, store = new CredentialStore()) {
     });
     await store.read(ACCOUNT);
     t.mock.restoreAll();
-    assert.equal(requested.length, 1, "a read reads exactly one file");
+    assert.equal(requested.length, 2, "a read reads the session file and the short-lived tokens' file");
     return requested[0];
 }
 
@@ -73,6 +77,33 @@ test("pin: the store reads what auth saves, with lastWriteMs, and nothing from a
     await rm(file);
     assert.deepEqual(await store.read(ACCOUNT), none);
     assert.deepEqual(await store.source(undefined).read(), none, "a site without an account has no credentials");
+});
+
+test("pin: the short-lived tokens are kept in $XDG_RUNTIME_DIR, merged into the session, never in the session file", async (t) => {
+    const store = new CredentialStore();
+    const file = await sessionFilePath(t, store);
+    const shortFile = store.shortPath(ACCOUNT);
+    assert.equal(shortFile, path.join(runtime, "video-services", "session", `${ACCOUNT}.json`));
+    const now = 1_800_000_000_123;
+    t.mock.method(Date, "now", () => now - 30_000);
+    await store.write(ACCOUNT, { accessRT: "synthetic-refresh", accessST: "synthetic-st" });
+    t.mock.method(Date, "now", () => now);
+    await store.writeShort(ACCOUNT, { streamToken: "synthetic-stream" });
+    assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { accessRT: "synthetic-refresh", accessST: "synthetic-st", lastWriteMs: now - 30_000 });
+    assert.deepEqual(JSON.parse(await readFile(shortFile, "utf8")), { streamToken: "synthetic-stream", lastWriteMs: now });
+    assert.equal((await stat(shortFile)).mode & 0o777, 0o600);
+    assert.deepEqual(await readdir(path.dirname(shortFile)), [path.basename(shortFile)], "no temporary file is left");
+    // writtenAtMs is when the short-lived tokens were saved: their age is what a reader judges.
+    assert.deepEqual(await store.read(ACCOUNT), { record: { accessRT: "synthetic-refresh", accessST: "synthetic-st",
+        streamToken: "synthetic-stream", lastWriteMs: now }, writtenAtMs: now, readAtMs: now });
+    // Short-lived tokens without a session are none; a session without them is still one.
+    await rm(file);
+    assert.deepEqual(await store.read(ACCOUNT), { record: null, writtenAtMs: null, readAtMs: now });
+    await store.write(ACCOUNT, { accessRT: "synthetic-refresh" });
+    await writeFile(shortFile, "{ torn");
+    assert.deepEqual(await store.read(ACCOUNT), { record: { accessRT: "synthetic-refresh", lastWriteMs: now }, writtenAtMs: now, readAtMs: now });
+    await rm(file);
+    await rm(shortFile);
 });
 
 test("pin: the recording identity is everything after the folder's date and time", () => {

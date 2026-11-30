@@ -4,6 +4,26 @@ Short accounts of things that went wrong, or nearly did: the symptom, the cause,
 and what keeps it fixed. They are the reasons behind several rules in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Stream-token saves waited on the disk
+
+**Symptom.** The auth daemon logged `Slow short-refresh` warnings whose time went to the
+save, not the request: up to 12 seconds for a stream token that lives 10.
+
+**Cause.** Every five-second renewal saved the whole session durably: a flushed temporary
+file and a flushed directory. A flush waits for the file system's journal, which waits for
+whatever else is being written; while a conversion flushed its multi-gigabyte output at
+the processing slice's 50 MB/s write cap, the token's flush queued behind it. Lifting the
+cap was not the fix: it keeps conversions from starving live capture's own writes.
+
+**Fix.** A plug-in names its short-lived tokens (`shortTokenFields`). The credential store
+keeps them in a RAM file system (`$XDG_RUNTIME_DIR`), never flushed, and merges them into
+the session when a consumer reads; the session file is written durably only when the
+session changes. A token that expires in seconds has nothing to survive a power cut for.
+
+**What keeps it fixed.** `packages/auth/test/session-save.test.mjs`: stream tokens never
+reach the session file, an unchanged session is not written again, and a stream-token
+save completes while a session flush is held.
+
 ## A fresh installation finalized recordings an hour late
 
 **Symptom.** The first start of the demo pod logged `pending-root watch failed; hourly

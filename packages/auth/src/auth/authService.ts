@@ -45,7 +45,7 @@ export class AuthService {
         this.provider = provider;
         this.label = site.label ?? account.provider;
         this.siteLog = site.log ?? taggedLogger(logger, this.label);
-        this.authContext = new AuthContext(account.email, provider, site.store ?? new CredentialStore(getConfig().sessionPath));
+        this.authContext = new AuthContext(account.email, provider, site.store ?? new CredentialStore(getConfig().sessionPath, getConfig().shortSessionPath));
     }
 
     // The site's decision for a failure: sign in again ("reauthenticate", or "verification"
@@ -266,7 +266,7 @@ export class AuthService {
             try {
                 await this.setTokenData(true);
                 const fetchedAt = Date.now();
-                await this.authContext.saveTokenToFile();
+                await this.authContext.saveShortTokens();
                 const savedAt = Date.now();
                 const fetchMs = fetchedAt - startedAt;
                 const saveMs = savedAt - fetchedAt;

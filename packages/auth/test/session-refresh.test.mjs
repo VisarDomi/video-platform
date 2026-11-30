@@ -88,7 +88,7 @@ test('a slow short-token refresh logs fetch and save timings as a warning', asyn
     });
     const service = new AuthService(account, provider, { label: 'Demo', log });
     service.authContext.updateFromLogin({ refreshToken: 'refresh', sessionToken: 'access', extras: {} });
-    service.authContext.saveTokenToFile = async () => { await new Promise(resolve => setTimeout(resolve, 20)); };
+    service.authContext.saveShortTokens = async () => { await new Promise(resolve => setTimeout(resolve, 20)); };
     // Run one slow cycle then exit when the second call throws and hits the warning/catch.
     const loop = service.refreshShortLivedTokens();
     await new Promise(resolve => setTimeout(resolve, 160));

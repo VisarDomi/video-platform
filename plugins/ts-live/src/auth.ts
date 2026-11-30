@@ -29,11 +29,13 @@ interface SiteError { errorCode?: unknown }
 // The account's sessions on the site. A sign-in (the web form, as JSON) starts a token
 // family: a rotating refresh token, the session token it yields and the device cookie the
 // renewals must present. The auth daemon renews the session every half hour and the
-// stream tokens every five seconds, and saves the bag to the core's credential store,
-// where capture and catalog read it. A phone gets a family of its own (provisionDevice):
-// the PC hands it over once and never uses it.
+// stream tokens every five seconds, and saves the bag to the core's credential store (the
+// stream tokens in memory only), where capture and catalog read it. A phone gets a family
+// of its own (provisionDevice): the PC hands it over once and never uses it.
 export class TsLiveAuth implements SiteAuth {
     readonly intervals: SiteAuth["intervals"];
+    // The stream tokens live about ten seconds: kept in memory, never on the disk.
+    readonly shortTokenFields = ["streamToken", "streamAccount", "streamExpires"] as const;
 
     // clock: the host's, so a site whose time is not the wall clock's (a simulation) is judged
     // by its own.

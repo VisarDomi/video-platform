@@ -161,7 +161,9 @@ restart. `ts-live` is the reference:
   page, a server error, the network) → `outage`, and the tokens stay good.
 - `serializeTokens` / `deserializeTokens` define the stored record. Its field names are
   a contract with every reader (`headersFor` builds the request headers from it), so
-  they never change without a migration.
+  they never change without a migration. `shortTokenFields` names the record's
+  short-lived tokens: the store keeps them in memory, never on the disk, and merges them
+  back in for readers.
 - `provisionDevice` / `acknowledgeDevice` (optional) give a phone a token family of its
   own: the PC hands it over once per request ID and keeps none of it.
 

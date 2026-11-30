@@ -91,6 +91,8 @@ const childEnv = {
     XDG_DATA_HOME: path.join(dirs.home, '.local', 'share'),
     XDG_CONFIG_HOME: path.join(dirs.home, '.config'),
     XDG_CACHE_HOME: path.join(dirs.home, '.cache'),
+    // The stream tokens the auth daemon keeps in memory.
+    XDG_RUNTIME_DIR: path.join(dirs.home, 'run'),
     VIDEO_SERVICES_DATA_ROOT: dirs.data,
     VIDEO_DOWNLOADS_ROOT: dirs.downloads,
     VIDEO_SITES_FILE: sitesFile,

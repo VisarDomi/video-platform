@@ -1,10 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
-import { authAccountsPath, servicesHome } from "shared";
+import { authAccountsPath, servicesHome, shortTokensHome } from "shared";
 
 export interface IConfig {
     sharedStatePath: string;
     sessionPath: string;
+    // The short-lived tokens, in memory (see shortTokensHome).
+    shortSessionPath: string;
     // The accounts to keep signed in (email, password, provider), outside the repository so a
     // fresh clone loses nothing. Private like the pipeline's upload credentials beside it.
     accountsPath: string;
@@ -18,6 +20,7 @@ const sessionPath = path.join(sharedStatePath, "session");
 const defaultConfig: IConfig = {
     sharedStatePath,
     sessionPath,
+    shortSessionPath: shortTokensHome(),
     accountsPath: authAccountsPath(),
 };
 

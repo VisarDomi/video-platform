@@ -19,8 +19,9 @@ each one is tested. Every claim names the code or the command that holds it.
    `packages/sdk` (`registry.ts`); no service knows a site by name.
 2. **The auth daemon** (`packages/auth`) signs in the accounts the sites file names and keeps
    their sessions fresh: a rotating refresh token, the session token, and short-lived
-   stream tokens, renewed on the plug-in's intervals. After every change it writes the
-   session to the core's credential store durably; it is the only writer. Failures are
+   stream tokens, renewed on the plug-in's intervals. It is the core's credential store's
+   only writer: the session goes to the disk durably whenever it changes, the stream tokens
+   only to memory (they expire in seconds, so their renewal never waits on the disk). Failures are
    decisions, not strings: the plug-in classifies each one as an outage (keep the tokens),
    a rejected session (sign in again), a verification request, or something only a person
    can fix (stop signing in).
