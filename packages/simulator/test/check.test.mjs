@@ -20,12 +20,12 @@ const CLI = path.resolve('dist/cli.js');
  */
 async function record(base, clock, dir, { channel, from, to, step = 2, switchAt = Infinity, overlapAtSwitch = false }) {
     mkdirSync(dir, { recursive: true });
-    const cam = await (await fetch(`${base}/api/channels/${channel}/stream`)).json();
-    const rid = normalizeRecordingId(cam.stream.statusSince);
+    const info = await (await fetch(`${base}/api/channels/${channel}/stream`)).json();
+    const rid = normalizeRecordingId(info.stream.statusSince);
     const mediaUrls = {};
     const mediaUrl = async edge => {
         if (!mediaUrls[edge]) {
-            const master = cam.stream.masterUrls[edge];
+            const master = info.stream.masterUrls[edge];
             mediaUrls[edge] = new URL(variantsOf(await (await fetch(master)).text())[0].uri, master).toString();
         }
         return mediaUrls[edge];

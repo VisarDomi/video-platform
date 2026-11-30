@@ -34,7 +34,7 @@ async function start(t, channelExtra, siteExtra, at = EPOCH + 30_000) {
 
 const getJson = async url => (await fetch(url)).json();
 
-test('bulk status, cam detail and username refresh', async (t) => {
+test('bulk status, stream detail and username refresh', async (t) => {
     const { clock, base } = await start(t, { faults: [{ type: 'showState', at: 60, until: 90, state: 'group' }] },
         { faults: [{ type: 'apiStatus', at: 400, until: 410, status: 'malformed', api: 'status' }] });
     let body = await getJson(base + '/api/channels/status?ids[]=501&ids[]=502&ids[]=999');
@@ -43,24 +43,24 @@ test('bulk status, cam detail and username refresh', async (t) => {
     assert.match(firstChange, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     assert.equal((await fetch(base + '/api/channels/status?ids=' + Array.from({ length: 101 }, (_, i) => i + 1).join(','))).status, 400);
 
-    const cam = await getJson(base + '/api/channels/501/stream');
-    assert.equal(cam.channel.id, 501);
-    assert.equal(cam.stream.available, true);
-    assert.deepEqual(cam.stream.edges, ['a', 'b', 'c']);
-    assert.match(cam.stream.masterUrls.b, /\/edge\/b\/hls\/s501-[0-9a-f]{10}\/master\.m3u8$/);
+    const info = await getJson(base + '/api/channels/501/stream');
+    assert.equal(info.channel.id, 501);
+    assert.equal(info.stream.available, true);
+    assert.deepEqual(info.stream.edges, ['a', 'b', 'c']);
+    assert.match(info.stream.masterUrls.b, /\/edge\/b\/hls\/s501-[0-9a-f]{10}\/master\.m3u8$/);
 
     clock.set(EPOCH + 70_000);
     body = await getJson(base + '/api/channels/status?ids=501');
     assert.equal(body.channels[0].status, 'group');
     assert.equal(body.channels[0].live, true);
     assert.equal((await getJson(base + '/api/channels/501/stream')).stream.available, false);
-    assert.equal((await fetch(cam.stream.masterUrls.a)).status, 403, 'group shows answer 403 on every edge');
-    assert.equal((await fetch(cam.stream.masterUrls.c)).status, 403);
+    assert.equal((await fetch(info.stream.masterUrls.a)).status, 403, 'group shows answer 403 on every edge');
+    assert.equal((await fetch(info.stream.masterUrls.c)).status, 403);
     clock.set(EPOCH + 95_000);
     body = await getJson(base + '/api/channels/status?ids=501');
     assert.equal(body.channels[0].status, 'public');
     assert.notEqual(body.channels[0].statusSince, firstChange, 'back to public is a new status change');
-    assert.equal((await fetch(cam.stream.masterUrls.a)).status, 200);
+    assert.equal((await fetch(info.stream.masterUrls.a)).status, 200);
 
     // isOnline is unreliable while live.
     const online = [];
@@ -79,17 +79,17 @@ test('bulk status, cam detail and username refresh', async (t) => {
 
 test('edges serve the same stream with independent numbering, skew, and init maps', async (t) => {
     const { base } = await start(t, { obfuscated: false });
-    const cam = await getJson(base + '/api/channels/501/stream');
+    const info = await getJson(base + '/api/channels/501/stream');
     const playlists = {};
     for (const edge of ['a', 'b']) {
-        const master = await (await fetch(cam.stream.masterUrls[edge])).text();
+        const master = await (await fetch(info.stream.masterUrls[edge])).text();
         assert.match(master, /NAME="source"/);
         const variants = variantsOf(master);
         assert.equal(variants.length, 2);
-        const text = await (await fetch(new URL(variants[0].uri, cam.stream.masterUrls[edge]))).text();
+        const text = await (await fetch(new URL(variants[0].uri, info.stream.masterUrls[edge]))).text();
         assert.match(text, /#EXT-X-MAP:URI="\/edge\/[ab]\/hls\/[^"]+\/fmp4\/init\.mp4"/);
         assert.match(text, /#EXT-X-VERSION:7/);
-        playlists[edge] = { text, url: new URL(variants[0].uri, cam.stream.masterUrls[edge]) };
+        playlists[edge] = { text, url: new URL(variants[0].uri, info.stream.masterUrls[edge]) };
     }
     const a = segmentsOf(playlists.a.text), b = segmentsOf(playlists.b.text);
     assert.notEqual(a.mediaSequence, b.mediaSequence, 'independent numbering');
@@ -109,26 +109,26 @@ test('one edge has an outage while the others stay healthy', async (t) => {
         { type: 'edgeOutage', edge: 'b', at: 40, until: 50, status: 403 },
         { type: 'edgeOutage', edge: 'b', at: 50, until: 60, status: 404 },
     ] });
-    const cam = await getJson(base + '/api/channels/501/stream');
+    const info = await getJson(base + '/api/channels/501/stream');
     clock.set(EPOCH + 45_000);
-    assert.equal((await fetch(cam.stream.masterUrls.b)).status, 403);
-    assert.equal((await fetch(cam.stream.masterUrls.a)).status, 200);
-    const media = await (await fetch(new URL(variantsOf(await (await fetch(cam.stream.masterUrls.a)).text())[0].uri, cam.stream.masterUrls.a))).text();
+    assert.equal((await fetch(info.stream.masterUrls.b)).status, 403);
+    assert.equal((await fetch(info.stream.masterUrls.a)).status, 200);
+    const media = await (await fetch(new URL(variantsOf(await (await fetch(info.stream.masterUrls.a)).text())[0].uri, info.stream.masterUrls.a))).text();
     const seg = segmentsOf(media).segments.at(-1).uri;
     assert.equal((await fetch(base + seg)).status, 200);
     assert.equal((await fetch(base + seg.replace('/edge/a/', '/edge/b/'))).status, 403, 'segments on the failing edge fail too');
     clock.set(EPOCH + 55_000);
-    assert.equal((await fetch(cam.stream.masterUrls.b)).status, 404);
+    assert.equal((await fetch(info.stream.masterUrls.b)).status, 404);
     clock.set(EPOCH + 61_000);
-    assert.equal((await fetch(cam.stream.masterUrls.b)).status, 200);
+    assert.equal((await fetch(info.stream.masterUrls.b)).status, 200);
 });
 
 test('obfuscated playlists round-trip with the configured key, and fail without it', async (t) => {
     const { clock, base } = await start(t, { obfuscated: true }, { faults: [{ type: 'obfuscationKey', at: 100, keyId: 'k2' }] });
-    const cam = await getJson(base + '/api/channels/501/stream');
-    const master = await (await fetch(cam.stream.masterUrls.a)).text();
+    const info = await getJson(base + '/api/channels/501/stream');
+    const master = await (await fetch(info.stream.masterUrls.a)).text();
     assert.equal(keyIdOf(master), 'k1');
-    const url = new URL(variantsOf(master)[0].uri, cam.stream.masterUrls.a);
+    const url = new URL(variantsOf(master)[0].uri, info.stream.masterUrls.a);
     const text = await (await fetch(url)).text();
     assert.equal(keyIdOf(text), 'k1');
     assert.match(text, /#EXT-X-OBF-URI:[0-9a-f]{8}\./);
@@ -169,8 +169,8 @@ test('damage windows serve zero-size sample entries; codec changes switch the in
         { type: 'damage', at: 20, until: 26, kind: 'zero-size-sample' },
         { type: 'codecChange', at: 26, until: 1000 },
     ] }, {}, EPOCH + 30_000);
-    const cam = await getJson(base + '/api/channels/501/stream');
-    const url = new URL(variantsOf(await (await fetch(cam.stream.masterUrls.a)).text())[0].uri, cam.stream.masterUrls.a);
+    const info = await getJson(base + '/api/channels/501/stream');
+    const url = new URL(variantsOf(await (await fetch(info.stream.masterUrls.a)).text())[0].uri, info.stream.masterUrls.a);
     const text = await (await fetch(url)).text();
     const maps = [...text.matchAll(/#EXT-X-MAP:URI="([^"]+)"/g)].map(m => m[1].split('/').at(-2));
     assert.deepEqual(maps, ['fmp4', 'fmp4-alt'], 'a new init map at the change');

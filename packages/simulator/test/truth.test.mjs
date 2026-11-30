@@ -21,13 +21,13 @@ test('the ground-truth log records what each edge published, and every response'
     });
     t.after(() => sim.close());
     const base = sim.urls['fmp4-live'];
-    const cam = await (await fetch(base + '/api/channels/77/stream')).json();
-    const url = new URL(variantsOf(await (await fetch(cam.stream.masterUrls.a)).text())[0].uri, cam.stream.masterUrls.a);
+    const info = await (await fetch(base + '/api/channels/77/stream')).json();
+    const url = new URL(variantsOf(await (await fetch(info.stream.masterUrls.a)).text())[0].uri, info.stream.masterUrls.a);
     const served = segmentsOf(await (await fetch(url)).text());
     const seg = await fetch(new URL(served.segments.at(-1).uri, url));
     const bytes = Buffer.from(await seg.arrayBuffer());
     clock.set(EPOCH + 25_500);
-    assert.equal((await fetch(cam.stream.masterUrls.b)).status, 503);
+    assert.equal((await fetch(info.stream.masterUrls.b)).status, 503);
     // Publish as time passes, through the end of the session.
     for (let s = 21; s <= 80; s++) clock.set(EPOCH + s * 1000);
     sim.sim.truth.flush();
@@ -157,8 +157,8 @@ test('--publish requested: only channels someone asks for are logged, from what 
     assert.equal(sim.memory.records.filter(r => r.type === 'publish').length, 0, 'nobody asked: nothing hashed or logged');
 
     const base = sim.urls['fmp4-live'];
-    const cam = await (await fetch(base + '/api/channels/81/stream')).json();
-    assert.equal((await fetch(cam.stream.masterUrls.a)).status, 200);
+    const info = await (await fetch(base + '/api/channels/81/stream')).json();
+    assert.equal((await fetch(info.stream.masterUrls.a)).status, 200);
     clock.set(EPOCH + 62_000);
     sim.sim.publisher.tick();
     const first = published('81');

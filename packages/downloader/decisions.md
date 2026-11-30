@@ -324,7 +324,7 @@ logs its open/close but starts no additional probe. Recovery candidates that nev
 work stay at debug level.
 
 The fmp4-live evidence snapshot is observational and does not change download
-behavior. It records a fresh cam status, the complete master variant ranking,
+behavior. It records a fresh stream status, the complete master variant ranking,
 the selected and next-lower variants, and bounded probes of the selected
 variant on two CDN TLDs plus the next-lower variant. Variant URLs are
 represented by paths and metadata; signing query keys are not logged.

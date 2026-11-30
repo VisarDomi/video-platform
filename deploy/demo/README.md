@@ -1,10 +1,15 @@
 # The demo pod
 
-The whole platform against its simulator, in one rootless Podman pod: three simulated live
-sites (tennis), a file host and an upload destination, and the real services working them:
-the auth daemon keeps the account-gated site signed in, the downloader records whoever is
-live, the server finalizes the recordings and serves the website, the file-host queue copies
-single files, and the pipeline converts, describes, uploads and verifies.
+All of Video Vault against its simulator, in one rootless Podman pod, the way production
+runs: three made-up tennis broadcasters (Baseline, Netcord, Deucecast), each with about 40
+players who stream a few sessions a day at their own times, a file host (Kitbag) and a video
+host (Clipyard, or Reelbase), and the real services working them. The auth daemon keeps the
+Baseline account signed in; its account follows 12 players. The downloader backs up the
+players on the PC's download lists (5 on Baseline, 3 each on the others) whenever they go
+live, and nobody else; add one on the website or with "+" in the phone's live app and they
+are backed up from then on. The server repairs and closes the backups and serves the website
+and the iPhone apps, the file-host queue copies single files, and the pipeline converts,
+describes, uploads and verifies the offsite copy.
 
 ```sh
 npm run demo          # deploy/demo/demo.sh start: a fresh demo (the image rebuilt when the sources changed)
@@ -27,10 +32,18 @@ published ports and the `video-platform-demo` volume.
 
 ## What runs
 
+`players.mjs` writes the scenario (`packages/simulator/scenarios/demo.json`) and the first
+download lists from one seed: the players (made-up names, each site its own handle style),
+their seeded day plans (4 to 6 sessions of 20 to 90 minutes, so a site has 5 to 10 live
+most of the time), the account's follows, a few players on two sites under different handles,
+a few handle changes during the first hours, and the faults, attached to listed players'
+sessions so the backups meet them. The lists start with players who are live, so recording
+begins at once.
+
 `supervisor.mjs` is the pod's entrypoint. On the first start it prepares the simulator's
 media (your videos when a folder is mounted at `/media`, otherwise three generated test
 patterns), makes a certificate, and writes the sites file, the account files and the download
-lists from `packages/simulator/scenarios/demo.json`. Then it starts the simulator and each
+lists (`download-lists.json`; later edits stay). Then it starts the simulator and each
 service, and restarts a service that exits. The description model is a stand-in that answers
 in the descriptor's format; `DEMO_MODEL_URL` points the pipeline at a real one.
 
@@ -46,16 +59,20 @@ Settings, in `video-platform-demo.yaml`:
 - `DEMO_CERT_HOSTS`: more names or addresses for the certificate, e.g. the PC's LAN address
   so a phone can open the website. Or mount a certificate the phone already trusts at
   `/demo/home/.local/share/mkcert/pwa` (`cert.pem`, `key.pem`).
-- `DEMO_CLEANUP=1`: let the pipeline delete a conversion once the destination accepted its
-  upload and the file still matches its receipt. It never deletes an original.
+- `DEMO_CLEANUP=1`: let the pipeline free a converted copy once the video host accepted its
+  upload and the file's SHA-256 still matches the receipt. It never deletes a backup.
 - A folder of videos mounted at `/media` (commented out in the YAML).
 - The container is limited to two CPUs and 4 GiB.
 
 ## On demand
 
-The demo runs when you need it, to show or record the platform, and not otherwise: it records
-its simulated sites all the time (about 2.7 GB an hour) and converts on two CPUs, far slower
-than it records, so a demo left on would fill the disk. `deploy/demo/demo.sh`:
+The demo runs when you need it, to show or record the platform, and not otherwise. Each
+backed-up stream writes about 1 GB an hour; the lists start with live players, so the first
+hour writes the most (8 streams at once, about 9 GB), and later about 2 to 3 GB an hour. It
+converts on two CPUs, far slower than it records, so a demo left on would fill the disk. Only
+the streams being backed up or watched cost CPU: the simulator serves the 120 players lazily
+and logs its ground truth only for the streams someone requests (`--publish requested`),
+about 7% of a core with 8 backups running and nothing with none. `deploy/demo/demo.sh`:
 
 - `start [--hours N]` stops any demo first and starts a fresh one: a new volume, the image
   rebuilt only when the sources changed (labelled with their hash). It stops itself after N
