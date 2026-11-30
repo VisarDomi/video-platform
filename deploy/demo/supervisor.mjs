@@ -258,7 +258,7 @@ function configure(urls) {
         fileHosts: [{ id: 'file-host', plugin: 'plugin-file-host', allowPorts: [port(urls['file-host']), port(urls['file-host-cdn'])],
             config: { origin: urls['file-host'], downloadHosts: ['127.0.0.1'], directory: '~/Videos/file-host' } }],
         destinations: [DESTINATION === 'api-host'
-            ? { id: 'api-host', plugin: 'plugin-api-host', config: { baseUrl: urls['api-host'], clientId: 'sim-client', clientSecret: 'sim-secret' } }
+            ? { id: 'api-host', plugin: 'plugin-api-host', config: { baseUrl: urls['api-host'], clientId: 'sim-client', clientSecret: 'sim-secret', deviceClientId: 'sim-device' } }
             : { id: 'form-host', plugin: 'plugin-form-host', config: { baseUrl: urls['form-host'] } }],
     }, null, 2) + '\n');
     const ts = sites['ts-live'].accounts[0];
