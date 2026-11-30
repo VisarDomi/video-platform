@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""A walk through a local-library app on the Mac's virtual iPhone, against a real server.
+"""A walk through a local app (the PC's recordings, or a file host's library) on the Mac's virtual
+iPhone, against a real server.
 
 Runs inside one guarded simulator session (native/MAC-WORKLOADS.md in ios-tools):
 
     mac-workload simulator --device UUID --app video-platform -- \\
-        /usr/bin/python3 check-local.py --device UUID --app WimbledonLocal.app --out DIR [--cert PEM]
+        /usr/bin/python3 check-local.py --device UUID --app BaselineLocal.app --out DIR [--cert PEM]
 
-The app's server (Info.plist PCServer, https://localhost:29999 by default) must answer on the
-Mac, e.g. the demo pod forwarded from the PC. It opens the list, the first recording, the next
-one, zooms, returns; opens a recording being captured; with --save it saves the first original
-with the save button (✅) and checks that the server now lists it as kept. With --offline it
+The app's server (Info.plist StartURL: the PC's server, https://localhost:29999, or for original
+files its file-host service, :29998) must answer on the Mac, e.g. the demo pod forwarded from the
+PC. It opens the list, the first video, the next one, zooms, returns; opens a recording being
+captured; with --save (recordings) it saves the first original with the save button (✅) and
+checks that the server now lists it as kept. With --offline it
 expects the list's failure message instead. Every step leaves a screenshot in DIR and the whole
 run a report.json; it fails on the first broken expectation. The app is uninstalled afterwards
 unless --keep.
@@ -17,7 +19,6 @@ unless --keep.
 import argparse
 import json
 import plistlib
-import re
 import ssl
 import subprocess
 import time
@@ -38,9 +39,8 @@ out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 tools = Path.home() / "Developer/ios-tools/native/scripts"
 info = plistlib.loads((Path(args.app) / "Info.plist").read_bytes())
-bundle, server, provider = info["CFBundleIdentifier"], info["PCServer"].rstrip("/"), info["LocalProvider"]
+bundle, server, provider = info["CFBundleIdentifier"], (info.get("StartURL") or info["PCServer"]).rstrip("/"), info["LocalProvider"]
 report = {"bundle": bundle, "steps": []}
-ROW = re.compile(r"^\d{4}-\d{2}-\d{2} \d{6} ")
 
 
 def sim(*command, timeout=60, check=True):
@@ -143,8 +143,9 @@ try:
         raise SystemExit(0)
 
     rows = wait(lambda: state("list").get("rows"), "the list's rows", timeout=90)
-    shown = [item["text"] for item in sorted(labels(), key=lambda item: item["frame"][1]) if ROW.match(item.get("text", ""))]
     videos = library()
+    names = {video["filename"] for video in videos}
+    shown = [item["text"] for item in sorted(labels(), key=lambda item: item["frame"][1]) if item.get("text") in names]
     assert shown and shown[0] == videos[0]["filename"], (shown[:3], [v["filename"] for v in videos[:3]])
     shot("list", rows=rows, failure=state("list").get("failure"))
 

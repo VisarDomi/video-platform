@@ -1,0 +1,9 @@
+{
+    "kind": "download-list",
+    "key": "fmp4-live",
+    "name": "Deucecast live",
+    "siteName": "Deucecast",
+    "matches": ["https://localhost/*", "https://127.0.0.1/*"],
+    "runAt": "document_end",
+    "entry": "src/extension/content.ts"
+}

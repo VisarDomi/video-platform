@@ -151,11 +151,19 @@ if config.get('native'):
     info['NSLocalNetworkUsageDescription'] = registry.get('listsUsage', 'Add or remove channels in your PC\'s download lists on your home network.')
     if provider in registry.get('liveSites', {}): info['LiveSite'] = registry.get('liveSites')[provider]
     if provider in registry.get('phoneKeys', {}): info['PhoneKey'] = registry.get('phoneKeys')[provider]
+    if config.get('destinations'):
+        # The PC's upload destinations, where the phone reaches each, and the PC's key for each
+        # one's phone sign-in.
+        destinations = registry.get('destinations', {})
+        info['Destinations'] = destinations
+        info['DestinationKeys'] = {name: key for name, key in registry.get('phoneKeys', {}).items() if name in destinations}
 else:
     # The PC's recordings (or a file host's library) of one provider (App/LocalList.swift).
     info['LocalProvider'] = provider
     info['LocalMediaKind'] = config.get('mediaKind', 'hls')
-    info.setdefault('StartURL', pc_server.rstrip('/') + '/')
+    # Original files come from the PC's file-host service, recordings from its server.
+    server = registry.get('fileServer', 'https://localhost:29998') if info['LocalMediaKind'] == 'file' else pc_server
+    info.setdefault('StartURL', server.rstrip('/') + '/')
     info['NSLocalNetworkUsageDescription'] = 'Open your PC\'s ' + config['name'].removesuffix(' local') + ' videos on your home network.'
 # Private build inputs (never in Git), read from the registry folder when present: e.g. a site's
 # phone sign-in key or the key the PC's public address asks for.

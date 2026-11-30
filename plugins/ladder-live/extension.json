@@ -1,0 +1,9 @@
+{
+    "kind": "download-list",
+    "key": "ladder-live",
+    "name": "Netcord live",
+    "siteName": "Netcord",
+    "matches": ["https://localhost/*", "https://127.0.0.1/*"],
+    "runAt": "document_end",
+    "entry": "src/extension/content.ts"
+}

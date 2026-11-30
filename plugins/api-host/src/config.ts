@@ -1,12 +1,16 @@
 // The destination's block in the sites file:
 //   { "id": "api-host", "plugin": "plugin-api-host",
-//     "config": { "baseUrl": "http://127.0.0.1:18086", "clientId": "pipeline", "clientSecret": "<secret>" } }
+//     "config": { "baseUrl": "http://127.0.0.1:18086", "clientId": "pipeline", "clientSecret": "<secret>",
+//                 "deviceClientId": "phone" } }
 // The account's username and password come from the credentials file, never from here.
 export interface ApiHostConfig {
     readonly baseUrl: string;
     // The OAuth client the account's tokens are issued to.
     readonly clientId: string;
     readonly clientSecret: string;
+    // The host's public client (no secret) a phone's own token family is issued to, so the
+    // phone renews it without the pipeline's secret (none: phones are not signed in).
+    readonly deviceClientId: string | null;
     // The category every upload is filed under (none: the host's default).
     readonly categoryId: string | null;
     // Bytes per upload request: a multiple of the host's 256 KiB granularity.
@@ -39,10 +43,12 @@ export function readConfig(raw: Readonly<Record<string, unknown>>): ApiHostConfi
     if (chunkBytes % GRANULARITY !== 0) throw new Error("api-host: config.chunkBytes must be a multiple of 262144");
     const categoryId = raw.categoryId ?? null;
     if (categoryId !== null && (typeof categoryId !== "string" || !/^\d+$/.test(categoryId))) throw new Error("api-host: config.categoryId must be a numeric ID");
+    const deviceClientId = raw.deviceClientId ?? null;
+    if (deviceClientId !== null && (typeof deviceClientId !== "string" || !deviceClientId)) throw new Error("api-host: config.deviceClientId must be a client ID");
     const allowPasswordLogin = raw.allowPasswordLogin ?? true;
     if (typeof allowPasswordLogin !== "boolean") throw new Error("api-host: config.allowPasswordLogin must be true or false");
     return {
-        baseUrl: baseUrl.replace(/\/+$/, ""), clientId: text("clientId"), clientSecret: text("clientSecret"), categoryId, chunkBytes,
+        baseUrl: baseUrl.replace(/\/+$/, ""), clientId: text("clientId"), clientSecret: text("clientSecret"), deviceClientId, categoryId, chunkBytes,
         chunkAttempts: count("chunkAttempts", 5, 1), retryDelayMs: count("retryDelayMs", 1000, 0),
         requestTimeoutMs: count("requestTimeoutMs", 60_000, 1000), allowPasswordLogin,
     };

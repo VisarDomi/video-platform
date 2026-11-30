@@ -68,10 +68,13 @@ class Registries(unittest.TestCase):
             (plugin / 'SiteChecks.swift').write_text('#if targetEnvironment(simulator)\nfinal class FixtureChecks {}\n#endif\n')
             (plugin / 'plugin.json').write_text(json.dumps({'lists': {'site': 'FixtureList'}, 'checks': {'-site-check': 'FixtureChecks'}}))
             self.registry(root, {'recordings': {'name': 'Fixture local', 'product': 'FixtureLocal', 'bundleId': 'test.local', 'provider': 'fixture'},
+                                 'files': {'name': 'Files local', 'product': 'FilesLocal', 'bundleId': 'test.files', 'provider': 'fixture-files', 'mediaKind': 'file'},
+                                 'offsite': {'name': 'Offsite', 'product': 'Offsite', 'bundleId': 'test.offsite', 'provider': 'offsite', 'native': 'offsite', 'destinations': True},
                                  'site': {'name': 'Fixture', 'product': 'Fixture', 'bundleId': 'test.site', 'provider': 'fixture-live',
                                           'native': 'site', 'live': True, 'url': 'https://site.test/',
                                           'keys': {'SiteKey': 'Private/site-key'}}},
-                          plugins=['Providers/site'], pcServer='https://pc.test:1', pcAwayServer='https://away.test/pc',
+                          plugins=['Providers/site'], pcServer='https://pc.test:1', pcAwayServer='https://away.test/pc', fileServer='https://pc.test:2',
+                          destinations={'up-a': 'https://up-a.test', 'up-b': 'https://up-b.test'}, phoneKeys={'up-a': 'key-a', 'fixture-live': 'key-live'},
                           listNames={'fixture': 'Fixture'}, listsUsage='Lists on your home network.')
             (root / 'Private').mkdir(); (root / 'Private/site-key').write_text('secret\n')
             sources = {}
@@ -89,6 +92,12 @@ class Registries(unittest.TestCase):
             self.assertEqual((info['PCServer'], info['PCAwayServer'], info['ListNames']), ('https://pc.test:1', 'https://away.test/pc', {'fixture': 'Fixture'}))
             _, local = self.generate(root, 'recordings')
             self.assertEqual((local['LocalProvider'], local['LocalMediaKind'], local['StartURL'], local['LiveProviders']), ('fixture', 'hls', 'https://pc.test:1/', []))
+            self.assertNotIn('Destinations', info)
+            _, files = self.generate(root, 'files')
+            self.assertEqual((files['LocalMediaKind'], files['StartURL'], files['OriginalFileProviders']), ('file', 'https://pc.test:2/', ['fixture-files']))
+            _, offsite = self.generate(root, 'offsite')
+            self.assertEqual((offsite['NativeList'], offsite['Destinations'], offsite['DestinationKeys']),
+                             ('offsite', {'up-a': 'https://up-a.test', 'up-b': 'https://up-b.test'}, {'up-a': 'key-a'}))
             simulated, _ = self.generate(root, 'site', simulator=True)
             self.assertIn('SiteChecks.swift', simulated)
 
@@ -97,6 +106,8 @@ class Registries(unittest.TestCase):
         declared = json.loads(subprocess.check_output([sys.executable, str(ENGINE / 'scripts/renewal.py'), '--team', 'T', '--device', 'D'], text=True))
         for app in declared['apps']:
             for name in app['inputs']:
+                # Web extensions are staged into build/ before a push (scripts/stage-extensions.py).
+                if name.startswith('build/'): continue
                 with self.subTest(app=app['name'], input=name):
                     self.assertTrue((ENGINE / name).exists(), name + ' is a build input but does not exist')
 

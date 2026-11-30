@@ -230,3 +230,28 @@ test('a list page that fails is an incomplete listing, never "absent"; a deleted
     assert.equal(gone.outcome, 'missing');
     assert.equal(gone.removed, true);
 });
+
+test('a phone gets a token family of its own under the public client, and renews it without the pipeline', async (t) => {
+    const { sim, stateDir, make, events } = await start(t, { clients: [{ clientId: 'pipeline', clientSecret: 'client-secret' }, { clientId: 'phone' }] });
+    const base = sim.urls['api-host'];
+    const pipeline = make({ deviceClientId: 'phone' });
+    await pipeline.withSession(async () => {});
+    const before = stored(stateDir).refreshToken;
+    await assert.rejects(destination.provisionDevice({ baseUrl: base, clientId: 'pipeline', clientSecret: 'client-secret' }, { email: 'coach', password: 'pw' }, 'request-1'),
+        /deviceClientId/, 'no public client configured: phones are not signed in');
+    const { cookies } = await destination.provisionDevice({ baseUrl: base, clientId: 'pipeline', clientSecret: 'client-secret', deviceClientId: 'phone' },
+        { email: 'coach', password: 'pw' }, 'request-2');
+    const value = (name) => cookies.find((cookie) => cookie.name === name)?.value;
+    assert.equal(value('client_id'), 'phone');
+    assert.ok(value('access_token') && cookies.find((cookie) => cookie.name === 'access_token').expires > Date.now() / 1000);
+    assert.notEqual(value('refresh_token'), before, 'never the pipeline\'s own family');
+    // The phone renews its family with the public client alone; the pipeline's family is untouched.
+    const renewed = await fetch(`${base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: value('refresh_token'), client_id: 'phone', client_secret: '' }) });
+    assert.equal(renewed.status, 200);
+    const list = await fetch(`${base}/v1/videos`, { headers: { authorization: `Bearer ${(await renewed.json()).access_token}` } });
+    assert.equal(list.status, 200);
+    assert.equal(stored(stateDir).refreshToken, before);
+    assert.equal(events('refresh-refused').length, 0);
+    await pipeline.withSession(async () => {});
+});

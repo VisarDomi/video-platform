@@ -1,25 +1,64 @@
 {
-    "plugins": ["Providers/live"],
+    "plugins": ["Providers/live", "Providers/offsite"],
     "bundlePrefix": "com.example.videoplatform",
     "pcServer": "https://localhost:29999",
     "pcAwayServer": "",
-    "listNames": {"ts-live": "Wimbledon", "ladder-live": "Roland-Garros", "fmp4-live": "Australian Open"},
+    "fileServer": "https://localhost:29998",
+    "listNames": {"ts-live": "Baseline", "ladder-live": "Netcord", "fmp4-live": "Deucecast"},
     "liveSites": {"ts-live": "https://localhost:28081"},
+    "destinations": {"form-host": "https://localhost:28085", "api-host": "https://localhost:28086"},
     "apps": {
         "live-a-local": {
-            "name": "Wimbledon local",
-            "product": "WimbledonLocal",
-            "bundleSuffix": "WimbledonLocal",
+            "name": "Baseline local",
+            "product": "BaselineLocal",
+            "bundleSuffix": "BaselineLocal",
             "provider": "ts-live",
             "build": "1"
         },
+        "live-b-local": {
+            "name": "Netcord local",
+            "product": "NetcordLocal",
+            "bundleSuffix": "NetcordLocal",
+            "provider": "ladder-live",
+            "build": "1"
+        },
+        "live-c-local": {
+            "name": "Deucecast local",
+            "product": "DeucecastLocal",
+            "bundleSuffix": "DeucecastLocal",
+            "provider": "fmp4-live",
+            "build": "1"
+        },
+        "files-local": {
+            "name": "Kitbag local",
+            "product": "KitbagLocal",
+            "bundleSuffix": "KitbagLocal",
+            "provider": "file-host",
+            "mediaKind": "file",
+            "build": "1"
+        },
         "live-a": {
-            "name": "Wimbledon",
-            "product": "Wimbledon",
-            "bundleSuffix": "Wimbledon",
+            "name": "Baseline",
+            "product": "Baseline",
+            "bundleSuffix": "Baseline",
             "provider": "ts-live",
             "native": "live",
             "live": true,
+            "build": "1",
+            "extensions": ["NetcordLive", "DeucecastLive", "Kitbag"],
+            "webExtensions": {
+                "NetcordLive": {"name": "Netcord live", "source": "ladder-live"},
+                "DeucecastLive": {"name": "Deucecast live", "source": "fmp4-live"},
+                "Kitbag": {"name": "Kitbag to PC", "source": "file-host"}
+            }
+        },
+        "offsite": {
+            "name": "Offsite",
+            "product": "Offsite",
+            "bundleSuffix": "Offsite",
+            "provider": "offsite",
+            "native": "offsite",
+            "destinations": true,
             "build": "1"
         }
     }

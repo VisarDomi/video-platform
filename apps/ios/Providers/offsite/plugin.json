@@ -1,0 +1,4 @@
+{
+  "about": "Offsite: the copies the PC uploaded to its destination (the demo's form-host or api-host), listed natively and signed in from the PC.",
+  "lists": {"offsite": "OffsiteListController"}
+}

@@ -6,7 +6,7 @@ import { readProviderCredentials, assertUploadProvider, type ActiveUploadProvide
 import { loadDestinationPlugin, parseDestinations, type Destination, type DestinationEntry, type DestinationPlugin, type UplinkSetting } from "sdk";
 import { RemoteDestination } from "./remoteDestination.js";
 import { deployedRunnerCommit } from "../uplink/runnerConnection.js";
-import { sitesFilePath } from "shared";
+import { destinationStateDir, sitesFilePath } from "shared";
 import { readFile } from "node:fs/promises";
 import { shutdownSignal } from "../shutdown.js";
 
@@ -47,7 +47,7 @@ export async function openDestination(config: PipelineConfig, provider: ActiveUp
     if (!entry) throw new Error(`The sites file names no destination "${provider}"`);
     const plugin = await loadDestinationPlugin(entry);
     // Each destination's own state, beside the ledger: <pipeline data>/destinations/<id>.
-    const stateDir = path.join(path.dirname(config.databasePath), "destinations", provider);
+    const stateDir = destinationStateDir(provider, config.databasePath);
     await mkdir(stateDir, { recursive: true, mode: 0o700 });
     await chmod(stateDir, 0o700);
     const destination = plugin.createDestination({

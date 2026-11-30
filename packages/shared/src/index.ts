@@ -6,6 +6,8 @@ export { parseNativeMediaPlaylist, nativeMediaBoundary, nativeMediaRuns, renderN
 export type { NativeMediaSegment, NativeMediaPlaylist } from "./nativeMedia.js";
 export { authAccountsPath, CredentialStore, servicesHome, servicesStateHome, shortTokensHome } from "./credentialStore.js";
 export { systemBrowserPath } from "./systemBrowser.js";
+export { destinationStateDir, pipelineDatabasePath, readDestinationCredentials, readUploadProvidersFile, uploadProvidersPath } from "./destinationFiles.js";
+export type { UploadProvidersFile } from "./destinationFiles.js";
 
 export { createLogger, journalPriority } from "./logger.js";
 export { moveToDesktopTrash } from "./desktopTrash.js";

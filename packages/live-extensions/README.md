@@ -18,8 +18,16 @@ the deployment's own; this package builds their files.
   background page; the build gives them the PC's file-host service (`:9998`) and the
   host's API path, `/api/<host>` (see `packages/server/src/fileHosts.ts`).
 
+The demo's three come from the public plug-ins: **Netcord live** (`ladder-live`) and
+**Deucecast live** (`fmp4-live`), download-list bars, and **Kitbag to PC** (`file-host`). The
+simulated sites share one host, so their match patterns are the host's (`https://localhost/*`)
+and each adapter tells its own site's pages by their markup. `apps/ios/scripts/stage-extensions.py`
+builds them for the demo's live app.
+
 The sites file's `extensions` block names the PC (`"pc"`, e.g. `https://192.168.1.10`;
-the list server is on `:9999`) and the hosting app (`"hostApp"`, in the descriptions).
+the list server is on `:9999`, the file-host service on `:9998`, or the ports `"ports"` gives,
+e.g. `{"lists": 29999, "files": 29998}` for the demo pod) and the hosting app (`"hostApp"`, in
+the descriptions).
 
 ## Build
 

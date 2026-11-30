@@ -471,7 +471,8 @@ submitted title), `shorterThanS` (media duration), `account`; none = all.
 | `tierStatus` | `at`, `until`, `height`, `status` or `"reset"` | One tier's `/get_file/` fails. |
 
 **api-host:** `accounts` (`username`, `password`), `clients` (`clientId`,
-`clientSecret`), `accessTokenTtlS` (3600), `rotateRefreshTokens`, `maxBytes`,
+`clientSecret`; without one a public client, as a phone app's; default `sim-client` with
+`sim-secret` and the public `sim-device`), `accessTokenTtlS` (3600), `rotateRefreshTokens`, `maxBytes`,
 `minDurationS`, `maxDurationS`, `titleMax` (100), `descriptionMax` (5000),
 `tagsMax` (30), `pageSize` (25, at most 50), `uploadSessionTtlS` (86400), the
 video rules, `bannedWords` (`word`), `quota` (`dailyUnits`, `costs`?), `faults`:
