@@ -101,6 +101,17 @@ test('tokens: password and refresh grants, 401 invalid_token, rotation with reus
     assert.equal(info.sub, 'coach');
 });
 
+test('the default clients include a public one (no secret) for phones; a wrong secret is still refused', async (t) => {
+    const { base } = await start(t);
+    const phone = await form(base, { grant_type: 'password', username: 'coach', password: 'pw', client_id: 'sim-device', client_secret: '' });
+    assert.equal(phone.status, 200);
+    const grant = await phone.json();
+    const renewed = await form(base, { grant_type: 'refresh_token', refresh_token: grant.refresh_token, client_id: 'sim-device' });
+    assert.equal(renewed.status, 200, 'the public client renews without a secret');
+    assert.equal((await form(base, { grant_type: 'password', username: 'coach', password: 'pw', client_id: 'sim-device', client_secret: 'guess' })).status, 401);
+    assert.equal((await form(base, { grant_type: 'password', username: 'coach', password: 'pw', client_id: 'sim-client' })).status, 401, 'a confidential client needs its secret');
+});
+
 test('resumable upload: the id exists at create; 308 with Range; offset queries; idempotent create; processing to ready', async (t) => {
     const bytes = testClip();
     const { base, clock, sim } = await start(t);

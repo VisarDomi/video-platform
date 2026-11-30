@@ -175,7 +175,7 @@ export class ApiHostSite implements SiteModule {
         const clientId = fields.client_id ?? basic[0] ?? "";
         const clientSecret = fields.client_secret ?? basic[1] ?? "";
         const spec = this.spec();
-        if (!spec.clients.some(c => c.clientId === clientId && c.clientSecret === clientSecret)) {
+        if (!spec.clients.some(c => c.clientId === clientId && (c.clientSecret ?? "") === clientSecret)) {
             return json(401, { error: "invalid_client", error_description: "Unknown client or wrong secret." }, { kind: "auth", log: { reason: "invalid_client" } });
         }
         const state = this.state();
