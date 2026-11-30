@@ -211,7 +211,7 @@ export class FileHostSite implements SiteModule {
         if (fault) return fault;
         const spec = this.spec();
         const albums = spec.albums.map(a => `<li><a class="album" href="/a/${encodeURIComponent(a.id)}">${escapeHtml(a.title)}</a></li>`).join("");
-        return html(200, this.layout("File host", `<h1>Files</h1><ul class="albums">${albums}</ul>
+        return html(200, this.layout("Kitbag", `<h1>Files</h1><ul class="albums">${albums}</ul>
 <div id="gallery">${this.visibleFiles(ctx.now).map(r => this.card(r)).join("\n")}</div>`));
     }
 

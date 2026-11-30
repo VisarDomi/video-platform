@@ -35,7 +35,6 @@ function scenario() {
     return {
         name: 'ladder plug-in', seed: 'ladder-plugin', epoch: EPOCH,
         sites: { 'ladder-live': {
-            pageSize: 1,
             channels: [
                 { id: '1001', name: 'court-one', edges: [{ id: 'a', firstSequence: 1100 }], schedule: { sessions: [{ start: 0, end: 100 }, { start: 200 }] },
                   faults: [{ type: 'restart', at: 40, value: 1 }] },
@@ -118,7 +117,7 @@ test('catalog: list lines, the member lookup and links from the configured origi
     assert.equal(catalog.resolveForRemove('nobody', listed), 'nobody');
 });
 
-test('lookup reads every page; paid and offline channels are terminal; the identity is started_at', async (t) => {
+test('lookup reads the channel list; paid and offline channels are terminal; the identity is started_at', async (t) => {
     const { clock, site } = await start(t, EPOCH + 55_000);
     const { capture } = site();
     assert.equal(await capture.lookup([], new Map()), null, 'nothing listed: no request, no snapshot');

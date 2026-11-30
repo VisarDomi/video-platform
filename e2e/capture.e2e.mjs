@@ -358,9 +358,9 @@ const REPAIR = /\[StreamDownloader\] (\S+) repaired segment (\S+): (.*)$/;
 const EDGE_SWITCH = /\[StreamDownloader\] (\S+) EDGE-SWITCH (\S+) → (\S+)/;
 const ENDED = /\[StreamSession\] (\S+): recording ended \(([^)]*)\)/;
 const LEVEL = /\[downloader\] (\w+):/;
-const RENAMED = /\[Australian Open\] Channel (\d+) is now named (\S+) \(was (\S+)\)/;
-const UNAUTHORIZED = /\[Wimbledon\] Playlist 401 \(stream token (\w+)\) url=\S+\/hls\/(\d+)\//;
-const AUTHORIZED = /\[Wimbledon\] Playlist authorized again after (\d+) 401 answer\(s\) url=\S+\/hls\/(\d+)\//;
+const RENAMED = /\[Deucecast\] Channel (\d+) is now named (\S+) \(was (\S+)\)/;
+const UNAUTHORIZED = /\[Baseline\] Playlist 401 \(stream token (\w+)\) url=\S+\/hls\/(\d+)\//;
+const AUTHORIZED = /\[Baseline\] Playlist authorized again after (\d+) 401 answer\(s\) url=\S+\/hls\/(\d+)\//;
 const UNDECODABLE = /Cannot decode playlists with key/;
 
 function logFacts(lines) {
@@ -408,7 +408,7 @@ function judge({ cache, stop, authStop, logFile, authLogFile, isolation }) {
     // tokens (ten seconds) every five seconds all along, by the site's own record of what
     // it issued. A fresh e2e home has no saved session, so the single startup browser sign-in
     // logs "[bug event] ... no saved session" by design; any other error fails the run.
-    const initialSignIn = /\[bug event\] Wimbledon browser sign-in for viewer: no saved session/;
+    const initialSignIn = /\[bug event\] Baseline browser sign-in for viewer: no saved session/;
     const initialSignInErrors = authLines.filter((line) => / error: /.test(line) && initialSignIn.test(line));
     const authErrors = authLines.filter((line) => / error: /.test(line) && !initialSignIn.test(line));
     const issued = truth.responses({ site: 'ts-live', kind: 'auth', status: 200 })

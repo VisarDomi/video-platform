@@ -81,6 +81,8 @@ export interface SimulationOptions {
     hashBudget?: number;
     /** Publish to the truth log on a timer (off in tests that tick by hand). */
     autoPublish?: boolean;
+    /** Which channels the truth log follows (Publisher's `publish`). */
+    publish?: "all" | "requested";
 }
 
 export class Simulation {
@@ -95,6 +97,7 @@ export class Simulation {
     readonly urls: Record<string, string> = {};
     private readonly autoPublish: boolean;
     private readonly hashBudget: number | undefined;
+    private readonly publish: "all" | "requested";
     private unsubscribe: (() => void) | null = null;
 
     constructor(options: SimulationOptions) {
@@ -104,6 +107,7 @@ export class Simulation {
         this.store = new StateStore(options.stateDir ?? null);
         this.autoPublish = options.autoPublish ?? true;
         this.hashBudget = options.hashBudget;
+        this.publish = options.publish ?? "all";
         // Explicit clock moves publish at once, so the log never lags a jump.
         // A new scenario's publisher starts from what is still fetchable; the
         // scenario record in between tells readers where one period ends.
@@ -146,6 +150,7 @@ export class Simulation {
         });
         this.publisher = new Publisher(this.engine, this.library, this.truth, {
             hashBudget: this.hashBudget,
+            publish: this.publish,
             recordingId: (site, channel, session) => this.recordingId(site, channel, session),
         });
         this.publisher.tick();

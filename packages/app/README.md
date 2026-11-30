@@ -4,7 +4,7 @@ The list, stylesheet, overlay, player units, timeline and gestures in `src` are 
 website (`main.ts`) that Safari and the PC open; its sites are the server's (`GET /api/sites`:
 the sites file's capture sites, the first being the default page). The server serves its
 build (`packages/app/build`), so `npm run build:app` needs no restart. The iPhone apps are
-native (a deployment's own, under `private/`); a change here does not reach them. Rules and their reasons are in `decisions.md`.
+native (`apps/ios`); a change here does not reach them. Rules and their reasons are in `decisions.md`.
 
 Local adapters (`providers/local.ts`) use the PC's HLS, save/cut/return and download-list
 APIs. The overlay shows the PC editing controls (save/cut, return, markers) for local videos.
@@ -32,7 +32,7 @@ their own button (`apps/ios/App/ViewerOverlay.swift`), with the same states.
 
 ## Build and verify
 
-From the video-platform root:
+From the repository root:
 
 ```sh
 npm ci

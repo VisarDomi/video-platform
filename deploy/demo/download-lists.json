@@ -1,0 +1,55 @@
+{
+  "comment": "The PC's download lists at the demo's first start (written by deploy/demo/players.mjs). Edits made later on the website or the phone stay.",
+  "lists": {
+    "ts-live": [
+      {
+        "id": "acct-684b997437",
+        "name": "aurel.varnelle"
+      },
+      {
+        "id": "acct-a2fa27f7a6",
+        "name": "jules.gallivane"
+      },
+      {
+        "id": "acct-b4c80674e4",
+        "name": "dana.okenwy"
+      },
+      {
+        "id": "acct-05cd6afca8",
+        "name": "hana.talvane"
+      },
+      {
+        "id": "acct-85dffea553",
+        "name": "ugo.kelmore"
+      }
+    ],
+    "ladder-live": [
+      {
+        "id": "60915221",
+        "name": "yarrow_tennis"
+      },
+      {
+        "id": "23819075",
+        "name": "delvaux_tennis"
+      },
+      {
+        "id": "99836579",
+        "name": "dravik_tennis"
+      }
+    ],
+    "fmp4-live": [
+      {
+        "id": "2281184",
+        "name": "LioCoravik"
+      },
+      {
+        "id": "2538306",
+        "name": "IvoHartvig"
+      },
+      {
+        "id": "1456189",
+        "name": "UgoKelmore"
+      }
+    ]
+  }
+}

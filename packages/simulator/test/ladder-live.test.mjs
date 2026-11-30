@@ -10,7 +10,6 @@ function scenario(extra = {}, faults = []) {
     return {
         name: 'ladder test', seed: 'ladder-seed', epoch: EPOCH,
         sites: { 'ladder-live': {
-            pageSize: 1,
             channels: [
                 { id: '1001', name: 'court-one', startPosition: 0, edges: [{ id: 'a', firstSequence: 1100 }], schedule: { sessions: [{ start: 0, end: 100 }, { start: 200 }] }, faults },
                 { id: '1002', name: 'court-two', schedule: { sessions: [{ start: 0 }] }, faults: [{ type: 'paid', at: 50, until: 60 }] },
@@ -48,17 +47,15 @@ async function handshake(base, channelId, mode) {
     return { control, recv, send };
 }
 
-test('paged channel list with paid flags, and the member API', async (t) => {
+test('one channel list with paid flags, and the member API', async (t) => {
     const { clock, base } = await start(t, {}, [], EPOCH + 55_000);
-    let body = await (await fetch(base + '/api/channels?page=1')).json();
-    assert.equal(body.pageCount, 2);
-    assert.deepEqual(body.channel.map(c => c.id), ['1001']);
+    let body = await (await fetch(base + '/api/channels')).json();
+    assert.deepEqual(Object.keys(body), ['channel'], 'every live channel in one answer');
+    assert.deepEqual(body.channel.map(c => [c.id, c.paid]), [['1001', 0], ['1002', 1]]);
     assert.equal(body.channel[0].started_at, Math.floor(EPOCH / 1000));
-    body = await (await fetch(base + '/api/channels?page=2')).json();
-    assert.deepEqual(body.channel.map(c => [c.id, c.paid]), [['1002', 1]]);
     clock.set(EPOCH + 61_000);
-    body = await (await fetch(base + '/api/channels?page=2')).json();
-    assert.equal(body.channel[0].paid, 0);
+    body = await (await fetch(base + '/api/channels')).json();
+    assert.equal(body.channel[1].paid, 0);
     const member = await (await postForm(base + '/api/member', { channel_id: '1001' })).json();
     assert.deepEqual(member, { profile: { id: '1001', name: 'court-one' } });
     assert.deepEqual(await (await postForm(base + '/api/member', { channel_id: '424242' })).json(), { profile: {} });

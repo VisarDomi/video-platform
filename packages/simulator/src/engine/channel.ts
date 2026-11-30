@@ -60,6 +60,29 @@ interface ResolvedFault {
 }
 
 const LOOKBACK_MS = 6 * 3600 * 1000;
+const DAY_MS = 86_400_000;
+
+/**
+ * A "daily" schedule's sessions on the channel's day `day` (times in ms from the
+ * epoch). Each channel's days start at its own seeded hour, so a scenario opens with
+ * some channels mid-session; day d spans [d days + phase, d + 1 days + phase) for a
+ * phase under a day. The day is cut into n equal slots, one session in each, so
+ * sessions never overlap or cross into the next day: 12 sessions or fewer leave each
+ * slot two hours, longer than the longest session. A pure function of its arguments.
+ */
+export function dailySessions(seed: string, site: string, channelId: string,
+    daily: { sessions: [number, number]; minutes: [number, number] }, day: number): Array<{ index: number; startMs: number; endMs: number }> {
+    const n = intBetween(daily.sessions[0], daily.sessions[1], seed, site, channelId, "day", day);
+    const slot = DAY_MS / n;
+    const phaseMs = Math.floor(unit(seed, site, channelId, "phase") * DAY_MS);
+    const out: Array<{ index: number; startMs: number; endMs: number }> = [];
+    for (let i = 0; i < n; i++) {
+        const lengthMs = intBetween(daily.minutes[0] * 60, daily.minutes[1] * 60, seed, site, channelId, "length", day, i) * 1000;
+        const startMs = phaseMs + day * DAY_MS + i * slot + Math.floor(unit(seed, site, channelId, "at", day, i) * (slot - lengthMs));
+        out.push({ index: day * 16 + i, startMs, endMs: startMs + lengthMs });
+    }
+    return out;
+}
 const US = 1000; // microseconds per millisecond
 
 export class ChannelModel {
@@ -72,6 +95,7 @@ export class ChannelModel {
     private readonly loopUs: number;
     private readonly keyCache = new Map<number, string>();
     private readonly faultCache = new Map<number, ResolvedFault[]>();
+    private readonly dayCache = new Map<number, Array<{ index: number; startMs: number; endMs: number }>>();
 
     constructor(
         readonly site: SiteId,
@@ -128,6 +152,19 @@ export class ChannelModel {
             s.sessions.forEach((x, index) => raw.push({
                 index, startMs: this.epochMs + x.start * 1000, endMs: x.end === null ? null : this.epochMs + x.end * 1000,
             }));
+        } else if ("daily" in s) {
+            // With the channel's phase, the days that can reach [fromMs, toMs].
+            const firstDay = Math.floor((fromMs - this.epochMs) / DAY_MS) - 1;
+            const lastDay = Math.floor((toMs - this.epochMs) / DAY_MS);
+            for (let d = firstDay; d <= lastDay; d++) {
+                let plan = this.dayCache.get(d);
+                if (!plan) {
+                    plan = dailySessions(this.seed, this.site, this.spec.id, s.daily, d)
+                        .map(x => ({ index: x.index, startMs: this.epochMs + x.startMs, endMs: this.epochMs + x.endMs }));
+                    this.dayCache.set(d, plan);
+                }
+                raw.push(...plan);
+            }
         } else {
             const { periodS, onlineS, offsetS } = s.cycle;
             const base = this.epochMs + offsetS * 1000, period = periodS * 1000;

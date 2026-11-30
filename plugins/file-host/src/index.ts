@@ -88,7 +88,7 @@ export function createFileHost(context: FileHostContext): FileHost {
 
 export const fileHost: FileHostPlugin = {
     id: "file-host",
-    label: "File host",
+    label: "Kitbag",
     sdkVersion: SDK_VERSION,
     createFileHost,
 };

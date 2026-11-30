@@ -267,14 +267,17 @@ function configure(urls) {
     const uploader = sites[DESTINATION].accounts[0];
     writeAtomically(path.join(DATA, 'upload-providers.json'),
         JSON.stringify({ version: 1, providers: { [DESTINATION]: { username: uploader.username, password: uploader.password } } }) + '\n', 0o600);
-    const lists = {
-        'ts-live': (channel) => `${channel.id} ${channel.name}`,
-        'ladder-live': (channel) => `${channel.id} ${channel.name}`,
-        'fmp4-live': (channel) => `${channel.name} ${channel.id}`,
+    // The players the PC records at first: a few per site (deploy/demo/players.mjs); the rest
+    // stream unrecorded until someone adds them (the website, or "+" in the phone's live app).
+    const { lists } = JSON.parse(readFileSync(path.join(ROOT, 'deploy', 'demo', 'download-lists.json'), 'utf8'));
+    const line = {
+        'ts-live': (player) => `${player.id} ${player.name}`,
+        'ladder-live': (player) => `${player.id} ${player.name}`,
+        'fmp4-live': (player) => `${player.name} ${player.id}`,
     };
-    for (const [site, line] of Object.entries(lists)) {
+    for (const [site, format] of Object.entries(line)) {
         const file = path.join(DATA, 'download-lists', `${site}.txt`);
-        if (!existsSync(file)) writeAtomically(file, sites[site].channels.map(line).join('\n') + '\n');
+        if (!existsSync(file)) writeAtomically(file, lists[site].map(format).join('\n') + '\n');
     }
 }
 
@@ -343,7 +346,7 @@ const { cert, key } = certificate();
 const modelUrl = process.env.DEMO_MODEL_URL ?? await modelStandIn();
 
 const simulator = start('simulator', process.execPath, [path.join(ROOT, 'packages', 'simulator', 'dist', 'cli.js'), 'serve',
-    '--scenario', SCENARIO, '--media', media, '--state', path.join(DEMO, 'simulator'), '--host', '0.0.0.0', '--clock', 'real',
+    '--scenario', SCENARIO, '--media', media, '--state', path.join(DEMO, 'simulator'), '--host', '0.0.0.0', '--clock', 'real', '--publish', 'requested',
     '--tls-cert', cert, '--tls-key', key, '--truth-max-bytes', '200M', '--truth-keep', '3']);
 const listening = await waitForLine(simulator, /^\{"event":"listening".*\}$/, 120_000);
 const urls = JSON.parse(listening[0]);

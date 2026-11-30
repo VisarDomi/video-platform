@@ -21,7 +21,10 @@ export type AnySiteId = SiteId | HostId;
 export type Schedule =
     | { always: true }
     | { sessions: Array<{ start: number; end: number | null }> }
-    | { cycle: { periodS: number; onlineS: number; offsetS: number } };
+    | { cycle: { periodS: number; onlineS: number; offsetS: number } }
+    /** A seeded day plan: each day from the epoch has between sessions[0] and sessions[1]
+     *  sessions, each lasting between minutes[0] and minutes[1], at seeded times. */
+    | { daily: { sessions: [number, number]; minutes: [number, number] } };
 
 export interface EdgeSpec {
     id: string;
@@ -90,7 +93,6 @@ export interface SiteSpec {
     reuseRevokesFamily?: boolean;
     extraRecords?: boolean;
     // ladder-live
-    pageSize?: number;
     endMaster?: "403" | "empty";
     requireOrigin?: boolean;
     // fmp4-live
@@ -157,7 +159,7 @@ const siteFaultsBySite: Record<SiteId, string[]> = {
 const schedule: Check<Schedule> = (v, path, problems) => {
     if (!isObject(v)) { problems.push(`${path}: expected a schedule object`); return undefined; }
     const keys = Object.keys(v);
-    if (keys.length !== 1) { problems.push(`${path}: a schedule has exactly one of "always", "sessions", "cycle"`); return undefined; }
+    if (keys.length !== 1) { problems.push(`${path}: a schedule has exactly one of "always", "sessions", "cycle", "daily"`); return undefined; }
     if (keys[0] === "always") {
         if (v.always !== true) problems.push(`${path}.always: expected true`);
         return { always: true };
@@ -177,6 +179,17 @@ const schedule: Check<Schedule> = (v, path, problems) => {
         const c = object({ periodS: req(num(10)), onlineS: req(num(1)), offsetS: opt(num(0), 0) })(v.cycle, `${path}.cycle`, problems);
         if (c && c.onlineS >= c.periodS) problems.push(`${path}.cycle: "onlineS" must be shorter than "periodS"`);
         return c ? { cycle: c as { periodS: number; onlineS: number; offsetS: number } } : undefined;
+    }
+    if (keys[0] === "daily") {
+        const range = (lo: number, hi: number): Check<[number, number]> => (x, p, pr) => {
+            if (!Array.isArray(x) || x.length !== 2 || !x.every(n => Number.isInteger(n) && n >= lo && n <= hi) || x[0] > x[1]) {
+                pr.push(`${p}: expected [min, max], whole numbers from ${lo} to ${hi}`);
+                return undefined;
+            }
+            return [x[0], x[1]];
+        };
+        const d = object({ sessions: req(range(1, 12)), minutes: req(range(1, 120)) })(v.daily, `${path}.daily`, problems);
+        return d ? { daily: d as { sessions: [number, number]; minutes: [number, number] } } : undefined;
     }
     problems.push(`${path}: unknown schedule kind "${keys[0]}"`);
     return undefined;
@@ -220,7 +233,7 @@ function siteSpec(site: SiteId): Check<SiteSpec> {
         });
     }
     if (site === "ladder-live") {
-        Object.assign(fields, { pageSize: opt(num(1, 1000, true)), endMaster: opt(oneOf("403", "empty")), requireOrigin: opt(bool) });
+        Object.assign(fields, { endMaster: opt(oneOf("403", "empty")), requireOrigin: opt(bool) });
     }
     if (site === "fmp4-live") {
         Object.assign(fields, {

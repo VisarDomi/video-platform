@@ -15,7 +15,7 @@ import { tokenReader } from "./tokens.js";
 // from the sites file (config.ts).
 export const plugin: SitePlugin = {
     id: "ts-live",
-    label: "Wimbledon",
+    label: "Baseline",
     sdkVersion: SDK_VERSION,
     create(context: PluginContext): SiteInstance {
         const config = readConfig(context.config);

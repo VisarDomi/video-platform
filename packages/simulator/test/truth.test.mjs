@@ -140,3 +140,38 @@ test('time-based rotation, and a pruned set still reads on its own', async (t) =
     const { parseSize } = await import('../dist/serve.js');
     assert.deepEqual(['500', '64K', '100M', '2G', '1.5KiB'].map(parseSize), [500, 65536, 104857600, 2147483648, 1536]);
 });
+
+test('--publish requested: only channels someone asks for are logged, from what is still fetchable', async (t) => {
+    const media = await sharedLibrary();
+    const clock = new SimClock({ mode: 'manual', at: EPOCH + 60_000 });
+    const sim = await startSimulator({
+        scenario: { name: 'requested', seed: 'requested-seed', epoch: EPOCH, segmentRetentionS: 30, sites: { 'fmp4-live': { channels: [
+            { id: '81', name: 'watched', schedule: { always: true } },
+            { id: '82', name: 'unwatched', schedule: { always: true } },
+        ] } } },
+        media: media.library, clock, autoPublish: false, memoryTruth: true, publish: 'requested',
+    });
+    t.after(() => sim.close());
+    const published = (channel) => sim.memory.records.filter(r => r.type === 'publish' && r.channel === channel);
+    sim.sim.publisher.tick();
+    assert.equal(sim.memory.records.filter(r => r.type === 'publish').length, 0, 'nobody asked: nothing hashed or logged');
+
+    const base = sim.urls['fmp4-live'];
+    const cam = await (await fetch(base + '/api/channels/81/stream')).json();
+    assert.equal((await fetch(cam.stream.masterUrls.a)).status, 200);
+    clock.set(EPOCH + 62_000);
+    sim.sim.publisher.tick();
+    const first = published('81');
+    assert.ok(first.length > 0, 'the watched channel is logged');
+    assert.ok(Math.min(...first.map(r => r.publishedAt)) >= EPOCH + 62_000 - 30_000, 'from what is still fetchable');
+    assert.equal(published('82').length, 0, 'the other is not');
+
+    clock.set(EPOCH + 70_000);
+    sim.sim.publisher.tick();
+    const keys = published('81').map(r => `${r.edge}/${r.tier}/${r.k}`);
+    assert.equal(new Set(keys).size, keys.length, 'nothing logged twice');
+    clock.set(EPOCH + 200_000);
+    const before = published('81').length;
+    sim.sim.publisher.tick();
+    assert.equal(published('81').length, before, 'unasked for longer than the retention: no longer logged');
+});

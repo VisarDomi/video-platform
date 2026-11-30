@@ -1,12 +1,10 @@
 import { requestSignal, type Logger } from "sdk";
 import type { LadderConfig } from "./config.js";
 
-// The site's own API: the paged channel list, the member lookup and the control channel
+// The site's own API: the channel list, the member lookup and the control channel
 // that hands out each stream's playlists.
 
 export const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
-// A list longer than this many pages is not believed (a site bug or a loop).
-const MAX_PAGES = 100;
 // How long the control channel may take to hand out the playlists.
 export const HANDSHAKE_TIMEOUT_MS = 15_000;
 // One long-poll of the control channel.
@@ -51,40 +49,31 @@ export class LadderApi {
         });
     }
 
-    // Every live channel, from every page of the list; null when the site could not
-    // answer (never "nobody is live"). An empty channel array is the site's own
-    // "nobody is live".
+    // Every live channel, from the site's one list; null when the site could not answer
+    // (never "nobody is live"). An empty channel array is the site's own "nobody is live".
     public async liveChannels(): Promise<Map<string, LiveChannel> | null> {
+        let body: any;
+        try {
+            const response = await this.fetch(`${this.config.baseUrl}/api/channels`);
+            if (!response.ok) {
+                this.log.warn(`Channel list returned ${response.status}`);
+                return null;
+            }
+            body = await response.json();
+        } catch (error: any) {
+            this.log.warn("Channel list unavailable", { error: error?.message });
+            return null;
+        }
+        if (!Array.isArray(body?.channel)) {
+            this.log.warn("Channel list has no channel array; provider state unavailable");
+            return null;
+        }
         const channels = new Map<string, LiveChannel>();
-        let pageCount = 1;
-        for (let page = 1; page <= pageCount; page++) {
-            if (page > MAX_PAGES) {
-                this.log.warn(`Channel list claims ${pageCount} pages; provider state unavailable`);
-                return null;
-            }
-            let body: any;
-            try {
-                const response = await this.fetch(`${this.config.baseUrl}/api/channels?page=${page}`);
-                if (!response.ok) {
-                    this.log.warn(`Channel list page ${page} returned ${response.status}`);
-                    return null;
-                }
-                body = await response.json();
-            } catch (error: any) {
-                this.log.warn(`Channel list page ${page} unavailable`, { error: error?.message });
-                return null;
-            }
-            if (!Array.isArray(body?.channel)) {
-                this.log.warn(`Channel list page ${page} has no channel array; provider state unavailable`);
-                return null;
-            }
-            pageCount = Number.isSafeInteger(body.pageCount) ? body.pageCount : 1;
-            for (const raw of body.channel) {
-                const id = String(raw?.id ?? "");
-                const startedAt = String(raw?.started_at ?? "");
-                if (!/^\d+$/.test(id) || !/^\d+$/.test(startedAt)) continue;
-                channels.set(id, { id, name: String(raw?.name ?? id), startedAt, paid: Number(raw?.paid ?? 0) !== 0 });
-            }
+        for (const raw of body.channel) {
+            const id = String(raw?.id ?? "");
+            const startedAt = String(raw?.started_at ?? "");
+            if (!/^\d+$/.test(id) || !/^\d+$/.test(startedAt)) continue;
+            channels.set(id, { id, name: String(raw?.name ?? id), startedAt, paid: Number(raw?.paid ?? 0) !== 0 });
         }
         return channels;
     }

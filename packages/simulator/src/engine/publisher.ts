@@ -12,11 +12,22 @@ export interface PublisherOptions {
     /** Hash at most this many segments per tick; the rest get sha256 null. */
     hashBudget?: number;
     recordingId: (site: SiteId, channel: string, session: Session) => string;
+    /**
+     * "all" (default): every channel's segments are logged as they appear.
+     * "requested": only the channels whose stream someone asked for within the
+     * retention window; a channel asked for again starts from what is still
+     * fetchable. Scenarios with many channels and few watchers cost CPU (each
+     * logged segment is hashed) only for the watched ones, and checks cover only
+     * the stretches someone was asking for.
+     */
+    publish?: "all" | "requested";
 }
 
 export class Publisher {
     private through: number;
     private readonly seenSessions = new Set<string>();
+    /** "requested" mode: per channel, the instant it is logged through. */
+    private readonly channelThrough = new Map<string, number>();
     private timer: NodeJS.Timeout | null = null;
 
     constructor(
@@ -47,11 +58,18 @@ export class Publisher {
 
     tick(now = this.engine.now()): number {
         if (now <= this.through) return 0;
-        const from = this.through;
         let written = 0, hashed = 0;
         const budget = this.options.hashBudget ?? 500;
         for (const site of this.engine.sites()) {
             for (const model of this.engine.siteChannels(site)) {
+                let from = this.through;
+                if (this.options.publish === "requested") {
+                    const key = `${site}/${model.spec.id}`;
+                    const asked = this.engine.lastDemand(site, model.spec.id);
+                    if (asked === null || now - asked > model.retentionMs) continue;
+                    from = Math.max(this.channelThrough.get(key) ?? -Infinity, now - model.retentionMs);
+                    this.channelThrough.set(key, now);
+                }
                 const maxLag = Math.max(...model.edges.map(e => e.lagMs));
                 const sessions = model.sessionsBetween(from - maxLag - model.targetDurationS * 2000, now);
                 for (const session of sessions) {

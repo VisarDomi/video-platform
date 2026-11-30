@@ -9,7 +9,7 @@ export { validateScenario, parseSeconds, ScenarioError, SITE_IDS, HOST_IDS } fro
 export type { FileHostSpec, FormHostSpec, ApiHostSpec, HostedFile, ProcessingRule, RemovalRule, BannedWord, VideoSelector } from "./scenario/hosts.js";
 export type { Scenario, SiteId, HostId, AnySiteId, SiteSpec, ChannelSpec, ChannelFault, SiteFault, Schedule, EdgeSpec, Account } from "./scenario/schema.js";
 export { LiveEngine, siteDefaults } from "./engine/engine.js";
-export { ChannelModel, type Session, type Edge, type PlaylistWindow, type WindowEntry } from "./engine/channel.js";
+export { ChannelModel, dailySessions, type Session, type Edge, type PlaylistWindow, type WindowEntry } from "./engine/channel.js";
 export { Publisher } from "./engine/publisher.js";
 export { Simulation, StateStore, type SiteModule } from "./sim.js";
 export { startSimulator, DEFAULT_PORTS, type StartOptions, type RunningSimulator, type PortName } from "./serve.js";

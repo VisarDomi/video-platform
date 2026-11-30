@@ -14,7 +14,8 @@ pipeline:
   process, publish, refuse, rename and remove videos the way the pipeline must
   survive.
 
-A scenario file scripts when channels go live and which faults happen when.
+A scenario file scripts when channels (the players who stream) go live and which faults
+happen when.
 Everything the simulator publishes and every response it gives goes into an
 append-only ground-truth log. `simulator check` compares a recording folder
 with that log: what the site published, what the client missed, what the site
@@ -32,10 +33,11 @@ node dist/cli.js prep --input ~/Videos/matches --out ~/.cache/sim-media --minute
 node dist/cli.js serve --scenario scenarios/demo.json --media ~/.cache/sim-media --state ~/.local/state/sim
 # {"event":"listening","ts-live":"http://127.0.0.1:18081",...,"truthFile":".../truth.jsonl",...}
 curl -s http://127.0.0.1:18080/state | jq '.sites[].channels[]? | {id, online, session}'
-# Any HLS player can watch a channel, e.g. an unobfuscated fmp4-live one:
-curl -s http://127.0.0.1:18083/api/channels/502/stream | jq -r '.stream.masterUrls.a' | xargs ffplay
+# Any HLS player can watch a live channel's stream (an obfuscated fmp4-live one needs the key):
+id=$(curl -s http://127.0.0.1:18080/state | jq -r '[.sites["fmp4-live"].channels[] | select(.online)][0].id')
+curl -s http://127.0.0.1:18083/api/channels/$id/stream | jq -r '.stream.masterUrls.a' | xargs ffplay
 # 3. Check what a client recorded against what was published.
-node dist/cli.js check --truth ~/.local/state/sim --recording <folder> --site fmp4-live --channel 501
+node dist/cli.js check --truth ~/.local/state/sim --recording <folder> --site fmp4-live --channel $id
 ```
 
 | Port | Name | What |
@@ -53,7 +55,7 @@ node dist/cli.js check --truth ~/.local/state/sim --recording <folder> --site fm
 names above; `0` = any free port), `--tls-cert`/`--tls-key` (PEM files; every
 port then speaks HTTPS), `--clock real|manual`, `--state <dir>`,
 `--truth-max-bytes 100M`, `--truth-max-age 1h` and `--truth-keep N` (log
-rotation, below).
+rotation, below), `--publish all|requested` (below).
 
 ## Design
 
@@ -86,6 +88,15 @@ they are continuous across loops. When the source loops, served bytes are
 adjusted so the stream looks like one unbroken encoder: TS PTS/DTS/PCR and
 continuity counters, fMP4 `tfdt`, `sidx` times and fragment sequence numbers all
 continue from the pass before.
+
+**What is published, and what it costs.** Serving is lazy: a playlist or a
+segment is computed when asked for. The ground-truth log is the one thing that
+runs on a timer, and each segment it logs is hashed. With `--publish all` (the
+default) it logs every live channel's segments; with `--publish requested` only
+the channels whose stream someone asked for in the retention window, from what is
+still fetchable when they were first asked for. A scenario of a hundred players
+with a few being recorded (the demo's) then costs CPU only for those few, and a
+check covers only the stretches someone was asking for.
 
 **Edges.** A channel may be served by several edges. Each has its own
 numbering (seeded first sequence per session), lag and date-time skew, and its
@@ -167,7 +178,7 @@ Recording identity: the stream id (new per session).
 
 | Endpoint | Behaviour |
 |---|---|
-| `GET /api/channels?page=N` | `{page, pageCount, pageSize, total, channel:[{id, name, started_at, paid}]}`; `paid != 0` = paid. `{channel: []}` is the authoritative "nobody live". |
+| `GET /api/channels` | Every live channel in one answer: `{channel:[{id, name, started_at, paid}]}`; `paid != 0` = paid. `{channel: []}` is the authoritative "nobody live". |
 | `POST /api/member` | Form `channel_id`: `{profile:{id, name}}`; any number answers, unknown ones with an empty profile. |
 | `POST /api/control/open` | Form `channel_id`: `{status:0, url, token}`, or `{status:2, reason:"offline"}` / `{status:3, reason:"paid"}`. |
 | `GET <url>/recv?after=N&wait=ms` | Long-poll (up to 25 s) for messages after index N: `{messages:[{index, message}]}`. `410` once closed and drained. |
@@ -186,7 +197,7 @@ latency 0 = low, 1 = high, 2 = middle. Media playlists are
 Once the stream ends, or while it is paid, the master and media playlists answer
 `403` (or, with `endMaster: "empty"`, the master is a bare `#EXTM3U`). Old
 sessions' URLs stay `403`. Recording identity: `started_at`. Scenario options:
-`pageSize`, `endMaster`, `requireOrigin` (playlists need an `Origin`/`Referer`
+`endMaster`, `requireOrigin` (playlists need an `Origin`/`Referer`
 from the site).
 
 ### fmp4-live: fMP4 from several edges, obfuscated playlists
@@ -380,9 +391,13 @@ up), `startPosition`, `edges` (`[{id, lagMs, pdtSkewMs, firstSequence}]`),
 `obfuscated` (fmp4-live).
 
 **Schedule:** exactly one of `{"always": true}`,
-`{"sessions": [{"start": 0, "end": 600}, {"start": 900}]}` (open end = forever), or
-`{"cycle": {"periodS": 3600, "onlineS": 2400, "offsetS": 0}}`. Every session
-gets a new identity.
+`{"sessions": [{"start": 0, "end": 600}, {"start": 900}]}` (open end = forever),
+`{"cycle": {"periodS": 3600, "onlineS": 2400, "offsetS": 0}}`, or
+`{"daily": {"sessions": [3, 6], "minutes": [20, 90]}}`: a seeded day plan, each
+of the channel's days (starting at its own seeded hour, so a scenario opens with
+some channels mid-session) cut into as many equal slots as it has sessions, one
+session of a seeded length at a seeded time in each. Every session gets a new
+identity.
 
 **Channel faults** (all take optional `edge` and `scope`):
 

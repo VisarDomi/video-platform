@@ -103,7 +103,7 @@ async function signedIn(s) {
 test('the plug-in declares the SDK version, its label, and reads its config', () => {
     assert.equal(plugin.sdkVersion, SDK_VERSION);
     assert.equal(plugin.id, 'ts-live');
-    assert.equal(plugin.label, 'Wimbledon');
+    assert.equal(plugin.label, 'Baseline');
     assert.equal(readConfig({ baseUrl: 'http://127.0.0.1:1/' }).baseUrl, 'http://127.0.0.1:1');
     assert.equal(readConfig({ baseUrl: 'http://x' }).pollIntervalMs, 2000);
     assert.throws(() => readConfig({}), /baseUrl/);

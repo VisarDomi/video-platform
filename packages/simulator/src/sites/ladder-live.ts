@@ -103,21 +103,19 @@ export class LadderLiveSite implements SiteModule {
     // ---------- catalog ----------
 
     private channels(ctx: RequestContext): Reply {
-        const spec = this.spec();
+        this.spec();
         const fault = this.apiFault("channels", ctx.now);
         if (fault) return fault;
-        const pageSize = spec.pageSize ?? 50;
+        // Every live channel in one answer, as the site's own list does.
         const live = this.sim.engine.siteChannels(SITE)
             .map(model => ({ model, session: model.sessionAt(ctx.now) }))
             .filter((x): x is { model: ChannelModel; session: Session } => x.session !== null)
             .sort((a, b) => Number(a.model.spec.id) - Number(b.model.spec.id));
-        const pageCount = Math.ceil(live.length / pageSize);
-        const page = Math.max(1, Number(ctx.url.searchParams.get("page") ?? 1) || 1);
-        const channel = live.slice((page - 1) * pageSize, page * pageSize).map(({ model, session }) => ({
+        const channel = live.map(({ model, session }) => ({
             id: model.spec.id, name: model.nameAt(ctx.now), started_at: Math.floor(session.startMs / 1000),
             paid: this.paid(model, session, ctx.now) ? 1 : 0,
         }));
-        return json(200, { page, pageCount, pageSize, total: live.length, channel }, { kind: "api" });
+        return json(200, { channel }, { kind: "api" });
     }
 
     private async member(ctx: RequestContext): Promise<Reply> {
@@ -240,6 +238,7 @@ export class LadderLiveSite implements SiteModule {
     private resolve(ctx: RequestContext): { model: ChannelModel; session: Session } | null {
         const model = this.sim.engine.channel(SITE, ctx.params.channel);
         const session = model?.sessionByKey(ctx.params.session, ctx.now);
+        if (model && session) this.sim.engine.touch(SITE, model.spec.id, ctx.now);
         return model && session ? { model, session } : null;
     }
 
@@ -303,7 +302,7 @@ export class LadderLiveSite implements SiteModule {
     private home(ctx: RequestContext): Reply {
         const items = this.sim.engine.siteChannels(SITE).filter(m => m.sessionAt(ctx.now))
             .map(m => `<li><a href="/${m.spec.id}">${m.nameAt(ctx.now)}</a></li>`).join("\n");
-        return html(200, `<!doctype html><html><head><meta charset="utf-8"><title>Roland-Garros · Live courts</title></head><body><ul data-testid="live">${items}</ul></body></html>`);
+        return html(200, `<!doctype html><html><head><meta charset="utf-8"><title>Netcord · Live players</title></head><body><ul data-testid="live">${items}</ul></body></html>`);
     }
 
     private login(ctx: RequestContext): Reply {

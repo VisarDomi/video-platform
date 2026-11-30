@@ -1,4 +1,4 @@
-# Video Platform Downloader
+# Downloader
 
 This subtree owns stream discovery, capture, disk sessions, and target-file watching. It
 knows no site: each site is a plug-in package (`sdk`'s `SitePlugin`) that supplies a

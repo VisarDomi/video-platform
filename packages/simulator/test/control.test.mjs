@@ -123,8 +123,15 @@ test('the shipped demo scenario is valid and serves every site', async (t) => {
     const sim = await startSimulator({ scenario: demo, media: media.library, clockMode: 'manual', autoPublish: false });
     t.after(() => sim.close());
     const state = await (await fetch(sim.urls.control + '/state')).json();
-    assert.equal(state.sites['ladder-live'].channels.find(c => c.id === '1002').online, true);
-    assert.equal((await fetch(sim.urls['fmp4-live'] + '/api/channels/status?ids=502')).status, 200);
+    for (const site of ['ts-live', 'ladder-live', 'fmp4-live']) {
+        const channels = state.sites[site].channels;
+        assert.equal(channels.length, 40, `${site}: 40 players`);
+        const live = channels.filter(c => c.online).length;
+        assert.ok(live >= 1 && live <= 16, `${site}: some players live at the start (${live})`);
+    }
+    assert.equal(demo.sites['ts-live'].accounts[0].follows.length, 12, 'the account follows 12 players');
+    const ids = demo.sites['fmp4-live'].channels.slice(0, 3).map(c => c.id).join(',');
+    assert.equal((await fetch(sim.urls['fmp4-live'] + '/api/channels/status?ids=' + ids)).status, 200);
     assert.deepEqual(state.sites['file-host'].files.map(f => f.up), [true, false, true], 'the second file appears at 5 minutes');
     assert.equal(state.sites['file-host'].cdn, sim.urls['file-host-cdn']);
     assert.deepEqual(state.sites['form-host'].videos, []);

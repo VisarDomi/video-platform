@@ -107,6 +107,34 @@ test('a cycle schedule goes online and offline with a new identity per session',
     assert.equal(model.sessionByKey(s0.key, at(100)).index, 0);
 });
 
+test('a daily schedule: a few seeded sessions a day, never overlapping, the same every time', () => {
+    const daily = { sessions: [3, 6], minutes: [20, 90] };
+    const { model } = engineFor({ schedule: { daily } });
+    const sessions = model.sessionsBetween(at(-86_400), at(3 * 86_400));
+    for (let i = 0; i < sessions.length; i++) {
+        const s = sessions[i], minutes = (s.endMs - s.startMs) / 60_000;
+        assert.ok(minutes >= 20 && minutes <= 90, `session ${i} lasts ${minutes} minutes`);
+        if (i > 0) assert.ok(sessions[i - 1].endMs <= s.startMs, 'in order, no overlap');
+    }
+    const perDay = sessions.length / 4;
+    assert.ok(perDay >= 3 && perDay <= 6, `${perDay} sessions a day`);
+    assert.equal(new Set(sessions.map(s => s.key)).size, sessions.length, 'each session its own identity');
+    const live = sessions[3];
+    assert.equal(model.sessionAt(live.startMs + 1000).key, live.key);
+    assert.equal(model.sessionAt(live.endMs), null);
+    assert.deepEqual(engineFor({ schedule: { daily } }).model.sessionsBetween(at(0), at(86_400)), model.sessionsBetween(at(0), at(86_400)), 'a pure function of seed and time');
+    assert.throws(() => engineFor({ schedule: { daily: { sessions: [3, 13], minutes: [20, 90] } } }), /whole numbers from 1 to 12/);
+});
+
+test('players start their days at their own hours, so some are live from the start', () => {
+    const daily = { sessions: [4, 6], minutes: [20, 90] };
+    const channels = Array.from({ length: 40 }, (_, i) => ({ id: `chan-${i}`, name: `p${i}`, schedule: { daily } }));
+    const scenario = validateScenario({ name: 't', seed: 'players', epoch: EPOCH, sites: { 'ts-live': { channels, accounts: [{ username: 'u', password: 'p', accountId: 'acct-1' }] } } });
+    const engine = new LiveEngine(scenario, library, new SimClock({ mode: 'manual', at: EPOCH }), EPOCH);
+    const counts = [0, 3_600, 7_200, 10_800].map(s => engine.siteChannels('ts-live').filter(m => m.sessionAt(at(s))).length);
+    assert.ok(counts.every(n => n >= 1 && n <= 16), `live at the start and each hour after: ${counts}`);
+});
+
 test('a provider skip stalls the window, then restarts it small after a hole', () => {
     const { model } = engineFor({ startPosition: 0, edges: [{ id: 'a', firstSequence: 0 }], faults: [{ type: 'skip', at: 10, count: 3 }] });
     const s = model.sessionAt(EPOCH), e = model.edges[0];

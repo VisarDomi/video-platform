@@ -1,4 +1,4 @@
-# Video Platform Server
+# Server
 
 This subtree owns the HTTP API, frontend serving, alias refresh, finalization of
 recordings handed off through `.pending`, and non-download operational logic.

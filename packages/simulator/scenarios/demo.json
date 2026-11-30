@@ -1,110 +1,2332 @@
 {
-    "name": "demo",
-    "description": "Three live sites with tennis channels going on and off air, and a fault every few minutes (session-scoped, so every session repeats them); a file host serving prepared matches; two upload destinations with processing, removals, notices, cache windows, quotas and forced logouts.",
-    "seed": "demo-1",
-    "epoch": null,
-    "segmentRetentionS": 120,
-    "sites": {
-        "ts-live": {
-            "accounts": [{ "username": "demo", "password": "demo", "accountId": "acct-demo" }],
-            "streamTokenTtlS": 10,
-            "channels": [
-                {
-                    "id": "acct-centre", "name": "centre-court",
-                    "schedule": { "cycle": { "periodS": 3600, "onlineS": 2700 } },
-                    "faults": [
-                        { "type": "playlistStatus", "scope": "session", "at": "5m", "until": "5m20s", "status": 503 },
-                        { "type": "restart", "scope": "session", "at": "12m", "value": 0 },
-                        { "type": "damage", "scope": "session", "at": "20m", "until": "20m10s", "kind": "single-frame", "every": 3 },
-                        { "type": "codecChange", "scope": "session", "at": "30m", "until": "31m" }
-                    ]
-                },
-                {
-                    "id": "acct-court-two", "name": "court-two",
-                    "schedule": { "cycle": { "periodS": 1800, "onlineS": 1200, "offsetS": 300 } },
-                    "renames": [{ "at": "2h", "name": "court-two-evening" }],
-                    "faults": [{ "type": "skip", "scope": "session", "at": "8m", "count": 4 }]
-                }
-            ],
-            "faults": [{ "type": "tokenRevoke", "at": "40m" }]
-        },
-        "ladder-live": {
-            "pageSize": 50,
-            "channels": [
-                {
-                    "id": "1001", "name": "clay-court-one",
-                    "schedule": { "cycle": { "periodS": 2400, "onlineS": 1800 } },
-                    "faults": [
-                        { "type": "restart", "scope": "session", "at": "10m", "value": 1 },
-                        { "type": "paid", "scope": "session", "at": "25m", "until": "26m" }
-                    ]
-                },
-                { "id": "1002", "name": "clay-court-two", "schedule": { "always": true } }
-            ]
-        },
-        "fmp4-live": {
-            "edges": ["a", "b", "c"],
-            "obfuscation": { "keys": { "k1": "demo-key-one", "k2": "demo-key-two" }, "keyId": "k1" },
-            "channels": [
-                {
-                    "id": "501", "name": "hard-court-one", "obfuscated": true,
-                    "schedule": { "cycle": { "periodS": 3000, "onlineS": 2400 } },
-                    "renames": [{ "at": "90m", "name": "hard-court-main" }],
-                    "faults": [
-                        { "type": "edgeOutage", "scope": "session", "edge": "b", "at": "4m", "until": "6m", "status": 403 },
-                        { "type": "edgeOutage", "scope": "session", "edge": "a", "at": "15m", "until": "15m30s", "status": 404 },
-                        { "type": "damage", "scope": "session", "at": "9m", "until": "9m30s", "kind": "zero-size-sample", "every": 2 },
-                        { "type": "showState", "scope": "session", "at": "18m", "until": "18m45s", "state": "group" },
-                        { "type": "segmentStatus", "scope": "session", "at": "22m", "until": "24m", "status": 429, "ratio": 0.3 }
-                    ]
-                },
-                { "id": "502", "name": "hard-court-two", "schedule": { "always": true } }
-            ],
-            "faults": [{ "type": "obfuscationKey", "at": "1h", "keyId": "k2" }]
-        },
-        "file-host": {
-            "albums": [{ "id": "day-one", "title": "Day one, full matches" }],
-            "files": [
-                { "id": "m1a7Qx", "name": "First round, court one.mp4", "album": "day-one" },
-                { "id": "m2b8Ry", "name": "First round, court two.mp4", "album": "day-one", "at": "5m" },
-                { "id": "m3c9Sz", "name": "Practice session.mp4" }
-            ],
-            "signatureTtlS": 120,
-            "redirectHops": 1,
-            "faults": [
-                { "type": "transferStall", "at": "10m", "until": "12m", "mode": "stall", "afterBytes": 1048576, "stallS": 90 },
-                { "type": "transferStall", "at": "20m", "until": "21m", "mode": "cut", "afterBytes": 4194304, "file": "m1a7Qx" },
-                { "type": "etagChange", "at": "40m", "file": "m3c9Sz" }
-            ]
-        },
-        "form-host": {
-            "accounts": [{ "username": "demo", "password": "demo-password", "displayName": "Demo" }],
-            "processingS": 180,
-            "processingRules": [{ "titleMatches": "\\bfail\\b", "outcome": "failed", "recoverAfterS": 600 }],
-            "removals": [{ "shorterThanS": 120, "afterS": 1800, "reason": "too short" }],
-            "bannedWords": [{ "word": "Brandname", "action": "refuse" }, { "word": "Sponsor", "action": "replace-notice", "replacement": "partner" }],
-            "visibilityRules": [{ "word": "walkover", "reason": "incomplete match" }],
-            "faults": [
-                { "type": "cacheWindow", "at": "20m", "until": "22m", "path": "/upload-video/" },
-                { "type": "chunkFault", "at": "30m", "until": "35m", "mode": "drop", "ratio": 0.2 },
-                { "type": "listStatus", "at": "45m", "until": "45m10s", "status": 404 },
-                { "type": "logout", "at": "1h" }
-            ]
-        },
-        "api-host": {
-            "accounts": [{ "username": "demo", "password": "demo-password" }],
-            "rotateRefreshTokens": true,
-            "accessTokenTtlS": 900,
-            "processingS": 120,
-            "minDurationS": 60,
-            "bannedWords": [{ "word": "Brandname" }],
-            "removals": [{ "titleMatches": "\\breject me\\b", "afterS": 600, "kind": "rejected", "reason": "rights holder" }],
-            "quota": { "dailyUnits": 10000 },
-            "faults": [
-                { "type": "uploadFault", "at": "15m", "until": "16m", "mode": "drop", "ratio": 0.3 },
-                { "type": "apiStatus", "at": "25m", "until": "25m30s", "status": 503, "api": "videos" },
-                { "type": "revokeTokens", "at": "2h" }
-            ]
+  "name": "demo",
+  "description": "Three tennis broadcaster sites, each with about 40 made-up players who stream a few sessions a day, so 5 to 10 are live at once; the account follows 12 players on the account-gated site; a few players stream on two sites under different handles and a few change handles; faults are attached to some players' sessions (session-scoped, so every session repeats them). A file host serving prepared matches; two upload destinations with processing, removals, notices, cache windows, quotas and forced logouts. Generated by deploy/demo/players.mjs.",
+  "seed": "demo-players-1",
+  "epoch": null,
+  "segmentRetentionS": 120,
+  "sites": {
+    "ts-live": {
+      "accounts": [
+        {
+          "username": "demo",
+          "password": "demo",
+          "accountId": "acct-demo",
+          "follows": [
+            "acct-684b997437",
+            "acct-a2fa27f7a6",
+            "acct-b4c80674e4",
+            "acct-05cd6afca8",
+            "acct-85dffea553",
+            "acct-5b69fc3519",
+            "acct-855b992ce0",
+            "acct-733f43a279",
+            "acct-8b55077f27",
+            "acct-26416d5ba9",
+            "acct-ddda5a2f53",
+            "acct-28be1b3149"
+          ]
         }
+      ],
+      "streamTokenTtlS": 10,
+      "channels": [
+        {
+          "id": "acct-5b69fc3519",
+          "name": "ines.brennick",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-05cd6afca8",
+          "name": "hana.talvane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-855b992ce0",
+          "name": "freya.ostrava",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-85dffea553",
+          "name": "ugo.kelmore",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "40m",
+              "name": "ugo.kelmore.official"
+            }
+          ]
+        },
+        {
+          "id": "acct-6c9e7a5386",
+          "name": "ines.pellmont",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-28ea43412b",
+          "name": "anouk.sorvane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-b296aa257a",
+          "name": "hana.quillon",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-85f950c777",
+          "name": "nils.hedrow",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-79a9f358bb",
+          "name": "roza.marlek",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-9a0a6b0c2d",
+          "name": "roza.vintra",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-d305eb7285",
+          "name": "jules.castell",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-ddda5a2f53",
+          "name": "kalle.brodane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-cda6273d5b",
+          "name": "gil.ferrow",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-bf78c44d0b",
+          "name": "ilvo.lindqvar",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-b4c80674e4",
+          "name": "dana.okenwy",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "codecChange",
+              "scope": "session",
+              "at": "15m",
+              "until": "16m"
+            }
+          ]
+        },
+        {
+          "id": "acct-fe1689b0ab",
+          "name": "roza.rastelle",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-0d5669bdc5",
+          "name": "aurel.tormund",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-733f43a279",
+          "name": "joren.vellaine",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-b90c45ec8f",
+          "name": "joren.zarkov",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-1e512d10af",
+          "name": "joren.ambry",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-d081ba1e09",
+          "name": "kalle.corvell",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "1h30m",
+              "name": "kalle.corvell.official"
+            }
+          ]
+        },
+        {
+          "id": "acct-28be1b3149",
+          "name": "sela.dunmere",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-3b0da4e1e4",
+          "name": "joren.ellard",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-8b55077f27",
+          "name": "aurel.fennick",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-a2fa27f7a6",
+          "name": "jules.gallivane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "skip",
+              "scope": "session",
+              "at": "8m",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "id": "acct-e6f9cea096",
+          "name": "anouk.harvolle",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-0eee2aad42",
+          "name": "freya.istvane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-e01df49dca",
+          "name": "mara.jarrow",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-79bdbc3263",
+          "name": "xana.kessling",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-d62516bf5c",
+          "name": "hana.lorane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-38733fb308",
+          "name": "emil.mavrik",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-d8399cf953",
+          "name": "anouk.norvell",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-3c8f8ed321",
+          "name": "gil.orsini",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-5e5c123a38",
+          "name": "wren.praxley",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-26416d5ba9",
+          "name": "ivo.quarrin",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-eba237096a",
+          "name": "vera.rowden",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-b805a5a3f1",
+          "name": "sela.selvig",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-b9997a35cd",
+          "name": "vali.trevane",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-06d23e57e4",
+          "name": "roza.ulrin",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "acct-684b997437",
+          "name": "aurel.varnelle",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "playlistStatus",
+              "scope": "session",
+              "at": "5m",
+              "until": "5m20s",
+              "status": 503
+            },
+            {
+              "type": "restart",
+              "scope": "session",
+              "at": "12m",
+              "value": 0
+            },
+            {
+              "type": "damage",
+              "scope": "session",
+              "at": "18m",
+              "until": "18m10s",
+              "kind": "single-frame",
+              "every": 3
+            }
+          ]
+        }
+      ],
+      "faults": [
+        {
+          "type": "tokenRevoke",
+          "at": "40m"
+        }
+      ]
+    },
+    "ladder-live": {
+      "channels": [
+        {
+          "id": "87488744",
+          "name": "brennick_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "28957584",
+          "name": "talvane_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "99836579",
+          "name": "dravik_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "40m",
+              "name": "dravik_wren"
+            }
+          ]
+        },
+        {
+          "id": "76434887",
+          "name": "wexmarren_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "60915221",
+          "name": "yarrow_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "restart",
+              "scope": "session",
+              "at": "10m",
+              "value": 1
+            },
+            {
+              "type": "paid",
+              "scope": "session",
+              "at": "16m",
+              "until": "17m"
+            }
+          ]
+        },
+        {
+          "id": "12651036",
+          "name": "zelinke_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "51123931",
+          "name": "abernal_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "41668105",
+          "name": "bastow_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "37798859",
+          "name": "cendrin_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "23819075",
+          "name": "delvaux_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "stalePlaylist",
+              "scope": "session",
+              "at": "6m",
+              "until": "6m30s"
+            }
+          ]
+        },
+        {
+          "id": "12233781",
+          "name": "emberly_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "26105689",
+          "name": "falvrenne_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "73847538",
+          "name": "grevolin_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "16617935",
+          "name": "holloran_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "52415712",
+          "name": "invorren_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "92731548",
+          "name": "jessavre_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "78790619",
+          "name": "kavanir_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "25952761",
+          "name": "lethmoravi_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "73664844",
+          "name": "morvant_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "46033714",
+          "name": "nettleby_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "3h",
+              "name": "nettleby_rafe"
+            }
+          ]
+        },
+        {
+          "id": "94358767",
+          "name": "oakhurst_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "36377283",
+          "name": "penrow_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "22954662",
+          "name": "brisvane_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "65178997",
+          "name": "tolmerin_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "81540556",
+          "name": "skarvelle_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "31435722",
+          "name": "dovrane_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "84829232",
+          "name": "amberlin_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "75499497",
+          "name": "kolvaine_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "77942997",
+          "name": "quenby_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "54920421",
+          "name": "ravello_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "47662145",
+          "name": "stanmere_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "77060659",
+          "name": "tillard_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "49500727",
+          "name": "umbrell_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "98224544",
+          "name": "vossberg_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "29965187",
+          "name": "whitlow_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "72427832",
+          "name": "yelland_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "80877434",
+          "name": "zandor_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "53004429",
+          "name": "ashgrove_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "55272505",
+          "name": "birchall_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "26788917",
+          "name": "callovir_tennis",
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "fmp4-live": {
+      "edges": [
+        "a",
+        "b",
+        "c"
+      ],
+      "obfuscation": {
+        "keys": {
+          "k1": "demo-key-one",
+          "k2": "demo-key-two"
+        },
+        "keyId": "k1"
+      },
+      "channels": [
+        {
+          "id": "1046054",
+          "name": "FreyaOstrava",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1456189",
+          "name": "UgoKelmore",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "40m",
+              "name": "UgoKelmoreLive"
+            }
+          ]
+        },
+        {
+          "id": "941914",
+          "name": "WrenDravik",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2585846",
+          "name": "RheaDremont",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1104826",
+          "name": "IvoEsterly",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "958489",
+          "name": "SelaFairbrook",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2611099",
+          "name": "MilaGorvane",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "672011",
+          "name": "YuriHallister",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1173546",
+          "name": "HanaIvenco",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2744414",
+          "name": "QuinJardell",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2428616",
+          "name": "BramKirvelle",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1472664",
+          "name": "TessaLowmere",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2102877",
+          "name": "RheaMarquelin",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1792347",
+          "name": "AnoukNovalle",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "renames": [
+            {
+              "at": "1h30m",
+              "name": "AnoukNovalleLive"
+            }
+          ]
+        },
+        {
+          "id": "1423510",
+          "name": "MilaOrwick",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1342552",
+          "name": "NikaPendry",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1774741",
+          "name": "IlvoQuarvelle",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2345229",
+          "name": "FreyaRendavik",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2122163",
+          "name": "JorenSarkany",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "782056",
+          "name": "KiraThornby",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2318863",
+          "name": "WrenUvarelle",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1595601",
+          "name": "ToveVandrel",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1310367",
+          "name": "PimWickmore",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2721468",
+          "name": "InesYorvane",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1986609",
+          "name": "OdileZubrane",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "721176",
+          "name": "PazAldane",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2769785",
+          "name": "RheaBrightwell",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2281184",
+          "name": "LioCoravik",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "edgeOutage",
+              "scope": "session",
+              "edge": "b",
+              "at": "4m",
+              "until": "6m",
+              "status": 403
+            },
+            {
+              "type": "edgeOutage",
+              "scope": "session",
+              "edge": "a",
+              "at": "15m",
+              "until": "15m30s",
+              "status": 404
+            },
+            {
+              "type": "damage",
+              "scope": "session",
+              "at": "9m",
+              "until": "9m30s",
+              "kind": "zero-size-sample",
+              "every": 2
+            }
+          ]
+        },
+        {
+          "id": "655526",
+          "name": "OdileDenholt",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "899455",
+          "name": "DanaEvardine",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1969355",
+          "name": "FreyaFaravel",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1421358",
+          "name": "TeoGlenrow",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2538306",
+          "name": "IvoHartvig",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          },
+          "faults": [
+            {
+              "type": "showState",
+              "scope": "session",
+              "at": "12m",
+              "until": "12m45s",
+              "state": "group"
+            },
+            {
+              "type": "segmentStatus",
+              "scope": "session",
+              "at": "17m",
+              "until": "18m",
+              "status": 429,
+              "ratio": 0.3
+            }
+          ]
+        },
+        {
+          "id": "1656057",
+          "name": "IvoIlkova",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1829439",
+          "name": "HanaJoubard",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2468941",
+          "name": "JorenKestrell",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "1177566",
+          "name": "JulesLarvane",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "958326",
+          "name": "OdaMendrow",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "2090273",
+          "name": "PazNyvrande",
+          "obfuscated": false,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        },
+        {
+          "id": "359025",
+          "name": "MaraOttravel",
+          "obfuscated": true,
+          "schedule": {
+            "daily": {
+              "sessions": [
+                4,
+                6
+              ],
+              "minutes": [
+                20,
+                90
+              ]
+            }
+          }
+        }
+      ],
+      "faults": [
+        {
+          "type": "obfuscationKey",
+          "at": "1h",
+          "keyId": "k2"
+        }
+      ]
+    },
+    "file-host": {
+      "albums": [
+        {
+          "id": "day-one",
+          "title": "Day one, full matches"
+        }
+      ],
+      "files": [
+        {
+          "id": "m1a7Qx",
+          "name": "Brennick v Quillon, full match.mp4",
+          "album": "day-one"
+        },
+        {
+          "id": "m2b8Ry",
+          "name": "Kelmore v Castell, full match.mp4",
+          "album": "day-one",
+          "at": "5m"
+        },
+        {
+          "id": "m3c9Sz",
+          "name": "Practice session.mp4"
+        }
+      ],
+      "signatureTtlS": 120,
+      "redirectHops": 1,
+      "faults": [
+        {
+          "type": "transferStall",
+          "at": "10m",
+          "until": "12m",
+          "mode": "stall",
+          "afterBytes": 1048576,
+          "stallS": 90
+        },
+        {
+          "type": "transferStall",
+          "at": "20m",
+          "until": "21m",
+          "mode": "cut",
+          "afterBytes": 4194304,
+          "file": "m1a7Qx"
+        },
+        {
+          "type": "etagChange",
+          "at": "40m",
+          "file": "m3c9Sz"
+        }
+      ]
+    },
+    "form-host": {
+      "accounts": [
+        {
+          "username": "demo",
+          "password": "demo-password",
+          "displayName": "Demo"
+        }
+      ],
+      "processingS": 180,
+      "processingRules": [
+        {
+          "titleMatches": "\\bfail\\b",
+          "outcome": "failed",
+          "recoverAfterS": 600
+        }
+      ],
+      "removals": [
+        {
+          "shorterThanS": 120,
+          "afterS": 1800,
+          "reason": "too short"
+        }
+      ],
+      "bannedWords": [
+        {
+          "word": "Brandname",
+          "action": "refuse"
+        },
+        {
+          "word": "Sponsor",
+          "action": "replace-notice",
+          "replacement": "partner"
+        }
+      ],
+      "visibilityRules": [
+        {
+          "word": "walkover",
+          "reason": "incomplete match"
+        }
+      ],
+      "faults": [
+        {
+          "type": "cacheWindow",
+          "at": "20m",
+          "until": "22m",
+          "path": "/upload-video/"
+        },
+        {
+          "type": "chunkFault",
+          "at": "30m",
+          "until": "35m",
+          "mode": "drop",
+          "ratio": 0.2
+        },
+        {
+          "type": "listStatus",
+          "at": "45m",
+          "until": "45m10s",
+          "status": 404
+        },
+        {
+          "type": "logout",
+          "at": "1h"
+        }
+      ]
+    },
+    "api-host": {
+      "accounts": [
+        {
+          "username": "demo",
+          "password": "demo-password"
+        }
+      ],
+      "rotateRefreshTokens": true,
+      "accessTokenTtlS": 900,
+      "processingS": 120,
+      "minDurationS": 60,
+      "bannedWords": [
+        {
+          "word": "Brandname"
+        }
+      ],
+      "removals": [
+        {
+          "titleMatches": "\\breject me\\b",
+          "afterS": 600,
+          "kind": "rejected",
+          "reason": "rights holder"
+        }
+      ],
+      "quota": {
+        "dailyUnits": 10000
+      },
+      "faults": [
+        {
+          "type": "uploadFault",
+          "at": "15m",
+          "until": "16m",
+          "mode": "drop",
+          "ratio": 0.3
+        },
+        {
+          "type": "apiStatus",
+          "at": "25m",
+          "until": "25m30s",
+          "status": 503,
+          "api": "videos"
+        },
+        {
+          "type": "revokeTokens",
+          "at": "2h"
+        }
+      ]
     }
+  }
 }

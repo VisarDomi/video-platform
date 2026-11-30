@@ -44,6 +44,7 @@ export interface StartOptions {
     clockMode?: "real" | "manual";
     autoPublish?: boolean;
     hashBudget?: number;
+    publish?: "all" | "requested";
 }
 
 export interface RunningSimulator {
@@ -91,7 +92,7 @@ export async function startSimulator(options: StartOptions): Promise<RunningSimu
     if (memory) sinks.push(memory);
     const truth: TruthSink = sinks.length === 1 ? sinks[0] : new TeeTruth(sinks);
 
-    const sim = new Simulation({ library, clock, truth, stateDir, autoPublish: options.autoPublish, hashBudget: options.hashBudget });
+    const sim = new Simulation({ library, clock, truth, stateDir, autoPublish: options.autoPublish, hashBudget: options.hashBudget, publish: options.publish });
     // A different scenario file starts over: the sites' documents and uploads
     // from the earlier run go too (the truth log keeps growing).
     if (stateFile && existsSync(stateFile) && !persisted) sim.store.clear();
@@ -198,6 +199,8 @@ export async function serveFromCli(flags: Map<string, string>): Promise<void> {
     if (Boolean(cert) !== Boolean(key)) throw new Error("--tls-cert and --tls-key go together");
     const clockMode = flags.get("clock");
     if (clockMode && clockMode !== "real" && clockMode !== "manual") throw new Error('--clock is "real" or "manual"');
+    const publish = flags.get("publish");
+    if (publish && publish !== "all" && publish !== "requested") throw new Error('--publish is "all" or "requested"');
     const running = await startSimulator({
         scenario, media,
         stateDir: flags.get("state") ?? null,
@@ -206,6 +209,7 @@ export async function serveFromCli(flags: Map<string, string>): Promise<void> {
         tls: cert && key ? { cert, key } : undefined,
         clockMode: clockMode as "real" | "manual" | undefined,
         truthRotation: rotationFromFlags(flags),
+        publish: publish as "all" | "requested" | undefined,
     });
     process.stdout.write(JSON.stringify({ event: "listening", ...running.urls, truthFile: running.truthFile, scenario: running.sim.engine.scenario.name }) + "\n");
     let stopping = false;

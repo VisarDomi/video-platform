@@ -1,17 +1,20 @@
-# How the platform works
+# How Video Vault works
 
-A guided tour: one recording from a live stream to a verified upload, then the three ideas
+A guided tour: one backup from a live stream to a verified offsite copy, then the three ideas
 everything else rests on (crash safety, the plug-in boundary, proof before action) and how
 each one is tested. Every claim names the code or the command that holds it.
 
-## One recording's journey
+## One backup's journey
 
 ```
- live site ──► downloader ──► .pending ──► server finalizer ──► library ──► pipeline ──► destination
+ live site ──► downloader ──► .pending ──► server finalizer ──► library ──► pipeline ──► video host
    ▲  (plug-in: who is live,     (durable      (integrity check,      (website,   (convert, describe,   (plug-in: upload,
-   │   playlists, failover)       segments)     repair, checkpoint)    phone app)  upload, verify)       list, probe)
+   │   playlists, failover)       segments)     repair, checkpoint)    phone apps) upload, verify)       list, probe)
    └── auth daemon keeps the account signed in (plug-in: SiteAuth) ── credential store ──┘
 ```
+
+The recording the downloader writes is the **backup** (the code calls it the original); the
+copy the video host keeps is the **offsite copy**. The system never deletes a backup.
 
 1. **The sites file** (`~/.local/share/video-services/sites.json`) names the live sites, file
    hosts, upload destinations and content profile a deployment uses, each by the package of
@@ -25,8 +28,8 @@ each one is tested. Every claim names the code or the command that holds it.
    decisions, not strings: the plug-in classifies each one as an outage (keep the tokens),
    a rejected session (sign in again), a verification request, or something only a person
    can fix (stop signing in).
-3. **The downloader** (`packages/downloader`) asks each site who is live among the listed
-   channels, and records each live stream: it polls the playlist, writes every segment
+3. **The downloader** (`packages/downloader`) asks each site who is live among the players on
+   the PC's download list for that site, and backs up each live stream: it polls the playlist, writes every segment
    durably under `<downloads root>/<site>/downloaded/.active/<folder>/`, switches to
    another copy of the stream when an edge fails, and accounts for every sequence number:
    a segment the site skipped is logged as the site's, one the client missed as its own
@@ -35,20 +38,23 @@ each one is tested. Every claim names the code or the command that holds it.
    to `.pending`.
 4. **The server's finalizer** (`packages/server`, `mediaIntegrityFinalizer.ts`) watches
    `.pending`, checks every segment, repairs what can be repaired, and publishes the folder
-   into the library; a checkpoint per recording (SQLite) lets it resume after a crash. The server also serves the website and its API: lists,
-   the viewer, editing, and the download lists (through each site's catalog plug-in).
-5. **The pipeline** (`packages/pipeline`) discovers finalized recordings and moves each
+   into the library; a checkpoint per recording (SQLite) lets it resume after a crash. The
+   server also serves the website, the iPhone apps and their API: lists, the viewer, editing
+   (keep, cut, return to the backup), and the download lists (through each site's catalog
+   plug-in), on the home network.
+5. **The pipeline** (`packages/pipeline`) discovers the recordings kept in the viewer and moves each
    through a state machine in a SQLite ledger: provenance (the channel's pages, from the
    server), conversion, description (a local vision model with the content profile's
    prompt), joining short pieces, upload, and verification a day later. Its campaign
    worker runs, under a daily byte allowance per network, either one step at a time or (with
    a second uplink) three lanes at once: conversion on the CPU, description on the GPU and
    upload on the network, each taking the oldest recording waiting for its stage. It never
-   deletes an original: it deletes a conversion once the destination accepted its upload
-   and the file still matches its receipt, and keeps the receipts. Once every upload
-   covering a recording has been verified online, a person can move the original to the
-   Desktop with `move-recordings` and delete it there.
-6. **The destination plug-in** speaks the upload site's protocol: sign in, transfer, create
+   deletes a backup. The only file it frees is the converted copy it made for the upload,
+   and only once the video host accepted the upload and the file's SHA-256 still matches the
+   receipt; the receipts stay. Backups are deleted by hand, when the disk needs room: once
+   every offsite copy of a backup has been verified, `move-recordings` moves it to the
+   Desktop for a person to delete.
+6. **The destination plug-in** speaks the video host's protocol: sign in, transfer, create
    the video, list the account's uploads, and probe one. The core owns everything that
    must not go wrong around it: attempts, reservations, retries, verification, removal
    bans and cleanup.
@@ -106,7 +112,8 @@ under `private/`, and a plug-in imports only the SDK, Node's built-ins and the d
 declares (`packages/sdk/test/boundaries.test.mjs`).
 
 This repository ships public plug-ins for a **simulator** of every kind of site
-(`packages/simulator`): three live sites with different protocols, a file host, a
+(`packages/simulator`): three live sites with different protocols (made-up tennis
+broadcasters, about 40 players each streaming at their own times), a file host, a
 browser-style form host and an API host. A real deployment keeps its own plug-ins,
 configuration and operations in a private repository checked out at `private/`; nothing else
 changes.
@@ -137,7 +144,7 @@ The decisions that cost something if they are wrong are taken only on proof:
 |---|---|---|
 | Unit and contract tests | `npm test -w sdk`, `npm test -w pipeline`, `npm run test:sim-plugins` | each package and plug-in on its own |
 | Capture | `npm run e2e:capture` | the real downloader and auth daemon against three simulated live sites with outages, skips, restarts, edge failover, damaged segments, renames and a token revocation; every recording judged byte for byte against the simulator's ground-truth log |
-| Pipeline | `npm run e2e:pipeline` (`-- --destination api-host`) | the real pipeline from finalized recordings to verified uploads: a refused word learned, sessions ended mid-campaign, a removal banned |
+| Pipeline | `npm run e2e:pipeline` (`-- --destination api-host`) | the real pipeline from finalized backups to verified offsite copies: a refused word learned, sessions ended mid-campaign, a removal banned |
 | Second uplink | `npm run e2e:uplink` | conversion ahead of a spent allowance, a carrier pulled mid-copy and repaired, the real runner refusing the wrong network, killed before and after the creation boundary, every recording uploaded exactly once from the other network and verified, the drive cleaned at home |
 | File host | `npm run e2e:file-host` | the queue service against the simulated file host: an off-site redirect refused, a dropped transfer resumed, the service killed mid-transfer and resumed from fsynced bytes |
 | Power cuts | `deploy/vm/harness run` | the durability rules under real resets |

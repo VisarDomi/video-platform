@@ -1,4 +1,4 @@
-# Video platform: rules for agents
+# Video Vault: rules for agents
 
 If `private/` is checked out, read and follow `private/AGENTS.md` first: it holds the
 deployment's own rules, which come on top of these.

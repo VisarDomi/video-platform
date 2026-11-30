@@ -49,7 +49,19 @@ export class LiveEngine {
         }
     }
 
+    private readonly demand = new Map<string, number>();
+
     get seed(): string { return this.scenario.seed; }
+
+    /** Someone asked for this channel's stream (a playlist or a segment) at `t`. */
+    touch(site: SiteId, id: string, t: number): void {
+        this.demand.set(`${site}/${id}`, t);
+    }
+
+    /** When this channel's stream was last asked for, or null if never. */
+    lastDemand(site: SiteId, id: string): number | null {
+        return this.demand.get(`${site}/${id}`) ?? null;
+    }
 
     now(): number { return this.clock.now(); }
 
