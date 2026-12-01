@@ -113,6 +113,10 @@ process.on('SIGTERM',()=>{server.closeAllConnections();server.close(()=>process.
     // How much of the model the server has read from the disk so far, against its size.
     assert.equal(typeof progress.diskReadMB, 'number');
     assert('modelMB' in progress && 'memAvailableMB' in progress);
+    // Whether the load is starved of the processor: its threads' CPU time and run-queue wait.
+    assert.equal(typeof progress.cpuSeconds, 'number');
+    assert.equal(typeof progress.runQueueWaitSeconds, 'number');
+    assert('cgroupCpuPressureSomeAvg10' in progress);
     // Once up, a slow start reports its whole duration with the same measurements.
     const started = logs.map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.event === 'descriptor-started');
     assert(started, 'expected a descriptor-started event after a slow start');

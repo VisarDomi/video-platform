@@ -47,6 +47,44 @@ async function readProcessDiskReadMB(pid: number | undefined): Promise<number | 
     }
 }
 
+// Whether a slow load is starved of the processor rather than waiting on the disk: the
+// server's threads' time on a CPU and time ready but waiting for one (the run queue), from
+// /proc/<pid>/task/*/schedstat, and its cgroup's CPU pressure (some avg10, the share of the
+// last ten seconds in which one of its tasks waited for a CPU). Null when unreadable.
+async function readProcessScheduling(pid: number | undefined): Promise<{
+    cpuSeconds: number | null;
+    runQueueWaitSeconds: number | null;
+    cgroupCpuPressureSomeAvg10: number | null;
+}> {
+    const none = { cpuSeconds: null, runQueueWaitSeconds: null, cgroupCpuPressureSomeAvg10: null };
+    if (!pid) return none;
+    let onCpu = 0;
+    let waiting = 0;
+    let threads = 0;
+    for (const task of await readdir(`/proc/${pid}/task`).catch(() => [] as string[])) {
+        const fields = (await readFile(`/proc/${pid}/task/${task}/schedstat`, "utf8").catch(() => "")).trim().split(/\s+/).map(Number);
+        if (fields.length < 2 || !Number.isFinite(fields[0]) || !Number.isFinite(fields[1])) continue;
+        onCpu += fields[0];
+        waiting += fields[1];
+        threads++;
+    }
+    let pressure: number | null = null;
+    try {
+        const cgroup = (await readFile(`/proc/${pid}/cgroup`, "utf8")).match(/^0::(.*)$/m)?.[1];
+        if (cgroup) {
+            const text = await readFile(path.join("/sys/fs/cgroup", cgroup, "cpu.pressure"), "utf8");
+            const value = Number(text.match(/^some\s+avg10=([\d.]+)/m)?.[1] ?? Number.NaN);
+            pressure = Number.isFinite(value) ? value : null;
+        }
+    } catch {
+    }
+    return {
+        cpuSeconds: threads ? Math.round(onCpu / 1e7) / 100 : null,
+        runQueueWaitSeconds: threads ? Math.round(waiting / 1e7) / 100 : null,
+        cgroupCpuPressureSomeAvg10: pressure,
+    };
+}
+
 async function readMemAvailableMB(): Promise<number | null> {
     try {
         const kib = Number((await readFile("/proc/meminfo", "utf8")).match(/^MemAvailable:\s+(\d+)\s+kB/m)?.[1] ?? Number.NaN);
@@ -219,7 +257,15 @@ export class LlamaServer {
         });
     }
 
-    private async loadMeasurements(): Promise<{ ioPressureSomeAvg10: number | null; diskReadMB: number | null; modelMB: number | null; memAvailableMB: number | null }> {
+    private async loadMeasurements(): Promise<{
+        ioPressureSomeAvg10: number | null;
+        diskReadMB: number | null;
+        modelMB: number | null;
+        memAvailableMB: number | null;
+        cpuSeconds?: number | null;
+        runQueueWaitSeconds?: number | null;
+        cgroupCpuPressureSomeAvg10?: number | null;
+    }> {
         const modelBytes = await Promise.all([this.config.modelPath, this.config.projectorPath]
             .map(file => stat(file).then(info => info.size, () => 0)));
         const modelMB = Math.round(modelBytes.reduce((sum, size) => sum + size, 0) / 1e6);
@@ -228,6 +274,7 @@ export class LlamaServer {
             diskReadMB: this.config.useExternalServer ? null : await readProcessDiskReadMB(this.child?.pid),
             modelMB: this.config.useExternalServer ? null : modelMB || null,
             memAvailableMB: await readMemAvailableMB(),
+            ...(this.config.useExternalServer ? {} : await readProcessScheduling(this.child?.pid)),
         };
     }
 
