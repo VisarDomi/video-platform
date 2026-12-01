@@ -117,7 +117,12 @@ export class StreamSession {
             }
 
             logger.debug(`[StreamSession] ${this.alias}: retrying (reason=${result.exitReason}, newMaster=${masterUrl !== context.lastMasterUrl})`);
-            await timersPromises.setTimeout(SESSION_RETRY_SLEEP_MS);
+            // A request that got no answer (an expired token, a network blip; at an attempt's
+            // start the master or live playlist) is retried as soon as the site retries a
+            // failed playlist poll: the live window moves on while this waits.
+            await timersPromises.setTimeout(result.exitReason === "fetch-failed"
+                ? this.provider.playlistRetryMs ?? SESSION_RETRY_SLEEP_MS
+                : SESSION_RETRY_SLEEP_MS);
         }
 
         const outstandingIncident = accessIncidents.close(
