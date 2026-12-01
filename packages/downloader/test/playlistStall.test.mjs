@@ -174,3 +174,34 @@ test('an outstanding diagnostic does not multiply probes or borrow a later recor
     assert.equal(evidence[0].data.recordingId, 'recording');
     assert.equal(events.filter(e => e.name.includes('ACCESS_INCIDENT_OPEN')).length, 2);
 });
+
+test('a gap found while a segment batch downloads reports the poll\'s timings', { timeout: 20000 }, async (t) => {
+    // s12 takes four seconds to arrive; meanwhile the polls made while waiting get no playlist
+    // for three seconds, so the window moves past s14 before one answers.
+    const window = movingWindow(7000);
+    let stallUntil = 0;
+    const lines = [];
+    t.mock.method(logger, 'log', (level, message) => { if (String(message).includes('SEQUENCE-GAP')) lines.push(String(message)); });
+    const fetchPlaylist = async () => (performance.now() < stallUntil ? null : window());
+    const fetchSegmentSlowly = async (url) => {
+        if (url.endsWith('/s12.ts')) {
+            stallUntil = performance.now() + 3000;
+            await new Promise((resolve) => setTimeout(resolve, 4000));
+        }
+        return fetchSegment(url);
+    };
+    const f = await fixture(t, {
+        refreshMasterDuringDownload: false,
+        createDownloadSession: () => ({
+            fetchPlaylist,
+            fetchSegment: fetchSegmentSlowly,
+            getLastPlaylistFailure: () => ({ kind: 'network', error: 'TypeError' }),
+        }),
+    });
+    const result = await f.run();
+    assert.equal(result.exitReason, 'remote-endlist');
+    const during = lines.filter((line) => line.includes('during=segment-batch'));
+    assert.equal(during.length, 1, lines.join('\n'));
+    assert.match(during[0], /playlistFetch=\d+ms playlistRequests=\d+ slowestWrite=\d+ms/);
+    assert.match(during[0], /failedPlaylistPolls=networkx\d+/);
+});

@@ -13,6 +13,7 @@ import { resolveSegmentUrl } from "../core/downloadUtils.js";
 import { STALE_STREAM_TIMEOUT_MS, QUALITY_CHECK_INTERVAL_MS, HEARTBEAT_INTERVAL_MS, NO_NEW_SEGMENTS_SLEEP_MS, INIT_RETRY_SLEEP_MS, EDGE_RECOVERY_SLEEP_MS, CDN_FETCH_TIMEOUT_MS, SEGMENT_RETRY_SLEEP_MS, POLL_WHILE_WAITING_MS, PLAYLIST_HEDGE_MS, PLAYLIST_REHEDGE_MS, PLAYLIST_MAX_REQUESTS, RATE_LIMIT_RETRY_MS } from "../../common/timing.js";
 import { AccessIncidentTracker } from "./accessIncidentTracker.js";
 import { PlaylistNotFoundError } from "sdk";
+import { connectionSetupsSince, watchConnectionSetups } from "../../common/connectionSetups.js";
 
 export type ExitReason = import("../core/interfaces.js").DownloadExitContext["exitReason"];
 
@@ -48,6 +49,7 @@ export class StreamDownloader {
         this.handle = handle;
         this.provider = provider;
         this.accessIncidents = accessIncidents;
+        watchConnectionSetups();
     }
 
     public abort(): void {
@@ -369,6 +371,22 @@ export class StreamDownloader {
         // Playlist polls that got no playlist since the last one that did (a gap line reports
         // them: the provider's playlist was unavailable, the loop was not late).
         const failedPlaylistPolls = new Map<string, number>();
+        const noteFailedPlaylistPoll = (failure: PlaylistFetchFailure | null | undefined) => {
+            const failureKind = failure ? (failure.kind === "http" ? `http-${failure.status}` : failure.kind) : "no-answer";
+            failedPlaylistPolls.set(failureKind, (failedPlaylistPolls.get(failureKind) ?? 0) + 1);
+        };
+        // When the last poll that got a playlist started: a late poll's gap line reports the
+        // connections set up since (a stalled DNS lookup holds a request up).
+        let previousPollStartedAt = Date.now();
+        // What a late poll's gap line reports about this poll: how long its playlist request took
+        // and how many requests it started, the slowest disk steps since the previous poll (write
+        // with its fsyncs, the check, the playlist append), the polls that got no playlist, and
+        // the new connections' slowest lookup and connect.
+        const pollTimings = (fetchMs: number, requests: number) =>
+            `playlistFetch=${fetchMs}ms playlistRequests=${requests} slowestWrite=${diskTimings.write}ms slowestCheck=${diskTimings.check}ms slowestAppend=${diskTimings.append}ms`
+            + (failedPlaylistPolls.size > 0
+                ? ` failedPlaylistPolls=${[...failedPlaylistPolls].map(([kind, count]) => `${kind}x${count}`).join(",")}` : "")
+            + connectionSetupsSince(previousPollStartedAt);
         downloadLoop: while (!this._aborted && Date.now() - lastDownload < staleTimeout) {
             if (health === 'ok' && Date.now() - lastDownload > HEARTBEAT_INTERVAL_MS) {
                 health = 'stale';
@@ -412,8 +430,7 @@ export class StreamDownloader {
             if (!content) {
                 const failure = session.getLastPlaylistFailure?.();
                 if (failure) this.recordAccessFailure("playlist", alias, masterUrl, liveUrl, failure);
-                const failureKind = failure ? (failure.kind === "http" ? `http-${failure.status}` : failure.kind) : "no-answer";
-                failedPlaylistPolls.set(failureKind, (failedPlaylistPolls.get(failureKind) ?? 0) + 1);
+                noteFailedPlaylistPoll(failure);
                 // Rate limited: the same playlist answers again shortly. Variant
                 // recovery would add requests, and its 5-second pause lets the
                 // window move past segments.
@@ -474,19 +491,15 @@ export class StreamDownloader {
                 }
             }
 
-            // A late poll's gap reports how long this poll's playlist request took and how
-            // many requests it started, and the slowest disk steps since the previous poll
-            // (write with its fsyncs, the check, the playlist append).
             const identifiedSegments = await playlistManager.identifyNewSegments(
                 content,
                 (line) => resolveSegmentUrl(liveUrl, line),
                 undefined,
-                `playlistFetch=${playlistFetchMs}ms playlistRequests=${playlistRequests} slowestWrite=${diskTimings.write}ms slowestCheck=${diskTimings.check}ms slowestAppend=${diskTimings.append}ms`
-                    + (failedPlaylistPolls.size > 0
-                        ? ` failedPlaylistPolls=${[...failedPlaylistPolls].map(([kind, count]) => `${kind}x${count}`).join(",")}` : ""),
+                pollTimings(playlistFetchMs, playlistRequests),
             );
             diskTimings = { write: 0, check: 0, append: 0 };
             failedPlaylistPolls.clear();
+            previousPollStartedAt = playlistFetchStartedAt;
             const segments = identifiedSegments.filter(segment => !playlistManager.shouldSkipByTimeline(segment));
 
             let downloadedThisIteration = false;
@@ -501,15 +514,22 @@ export class StreamDownloader {
             const pollWhileWaiting = async () => {
                 const queuedThrough = segments.at(-1)?.providerSequence;
                 if (queuedThrough === undefined || Date.now() - lastDownload >= staleTimeout) return;
+                const fetchStartedAt = Date.now();
                 const latest = await this.fetchPlaylist(session, liveUrl).catch(() => null);
-                if (!latest) return;
+                if (!latest) {
+                    noteFailedPlaylistPoll(session.getLastPlaylistFailure?.());
+                    return;
+                }
                 const latestMap = latest.match(/#EXT-X-MAP:URI="([^"]+)"/)?.[1];
                 if (latestMap && initTracker.needsUpdate(latestMap)) return;
                 const more = (await playlistManager.identifyNewSegments(
                     latest,
                     (line) => resolveSegmentUrl(liveUrl, line),
                     queuedThrough,
+                    `${pollTimings(Date.now() - fetchStartedAt, this.playlistRequests)} during=segment-batch`,
                 )).filter(segment => !playlistManager.shouldSkipByTimeline(segment));
+                failedPlaylistPolls.clear();
+                previousPollStartedAt = fetchStartedAt;
                 if (more.length === 0) return;
                 segments.push(...more);
                 prefetch.add(more);

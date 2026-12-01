@@ -114,7 +114,13 @@ ends the attempt, so the session can fetch the stream again.
 
 A gap line reports the playlist polls since the last good one that got no playlist
 (`failedPlaylistPolls=http-404x4`): the provider's playlist was unavailable, so the loop
-was not late even though `sincePreviousPoll` is long.
+was not late even though `sincePreviousPoll` is long. It also reports the poll's own
+playlist request (`playlistFetch`, `playlistRequests`), the slowest disk steps since the
+previous poll, and the connections the process set up since then: their number, the
+slowest host-name lookup and TCP connect with their hosts (`slowestLookup=5200ms@host`;
+a `+` marks one still waiting) and failed setups by code (`connectionErrors=EAI_AGAINx2`),
+so a resolver stall is told apart from a slow route or disk. A gap found by a poll made
+while a segment batch downloads carries the same fields and `during=segment-batch`.
 
 Validators: ts-live and ladder-live require a nonempty file and probe its dimensions with
 ffprobe; unknown dimensions keep the segment with an input boundary. fmp4-live requires
@@ -293,6 +299,9 @@ timeouts and HTTP 429 retry the same segment after one second while other
 workers fetch later segments; playlist appends stay in source order, and a retry
 never marks the segment handled. The 60-second inactivity limit and shutdown
 still end the attempt, after which the session retries from the live playlist.
+An attempt that ended because a request got no answer (at its start the master or live
+playlist, as when a restart meets a token being replaced; later a segment) is retried
+after the site's `playlistRetryMs` (5 seconds without one); other ends wait 5 seconds.
 Any other HTTP error stops the attempt. A live playlist answering 429 is polled
 again after 2 seconds, without variant recovery.
 
