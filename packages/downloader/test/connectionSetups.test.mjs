@@ -53,6 +53,22 @@ test('failed lookups are counted by code; setups before the poll are left out', 
     assert.doesNotMatch(fields, /earlier\.test/);
 });
 
+// The HTTP client closes idle keep-alive connections by destroying them with an
+// informational error (UND_ERR_INFO): that is how a connection ends, not a failed setup.
+test('a connected socket that is later destroyed with an error is not a failed setup', async (t) => {
+    const port = await listening(t);
+    const since = Date.now();
+    const code = await new Promise((resolve) => {
+        const socket = net.connect({ host: 'idle.test', port, lookup: delayedLookup(0) });
+        socket.once('connect', () => socket.destroy(Object.assign(new Error('socket idle timeout'), { code: 'UND_ERR_INFO' })));
+        socket.once('error', (error) => resolve(error.code));
+    });
+    assert.equal(code, 'UND_ERR_INFO');
+    const fields = connectionSetupsSince(since);
+    assert.match(fields, / newConnections=1 /);
+    assert.doesNotMatch(fields, /connectionErrors/);
+});
+
 test('a lookup still waiting counts with its time so far', async (t) => {
     const port = await listening(t);
     const since = Date.now();

@@ -29,7 +29,11 @@ function onSocket(message: unknown): void {
         if (error) setup.error = error.code ?? error.message;
     });
     socket.once("connect", () => { setup.connectMs = Date.now() - setup.startedAt; });
-    socket.once("error", (error: NodeJS.ErrnoException) => { setup.error ??= error.code ?? error.message; });
+    // Only a setup's own failure: a connected socket's later end (the HTTP client closing an
+    // idle keep-alive connection with an informational error, UND_ERR_INFO) is not one.
+    socket.once("error", (error: NodeJS.ErrnoException) => {
+        if (setup.connectMs === null) setup.error ??= error.code ?? error.message;
+    });
     recent.push(setup);
     const cutoff = Date.now() - KEEP_MS;
     while (recent.length > 0 && (recent[0].startedAt < cutoff || recent.length > MAX_KEPT)) recent.shift();

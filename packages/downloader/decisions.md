@@ -123,7 +123,8 @@ was not late even though `sincePreviousPoll` is long. It also reports the poll's
 playlist request (`playlistFetch`, `playlistRequests`), the slowest disk steps since the
 previous poll, and the connections the process set up since then: their number, the
 slowest host-name lookup and TCP connect with their hosts (`slowestLookup=5200ms@host`;
-a `+` marks one still waiting) and failed setups by code (`connectionErrors=EAI_AGAINx2`),
+a `+` marks one still waiting) and setups that failed before connecting, by code
+(`connectionErrors=EAI_AGAINx2`; a connected socket closed later is not one),
 so a resolver stall is told apart from a slow route or disk. A gap found by a poll made
 while a segment batch downloads carries the same fields and `during=segment-batch`.
 
