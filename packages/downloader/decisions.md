@@ -108,9 +108,14 @@ tighter bound: it is fetched again on the next poll, and after 2 attempts
 (`UNAVAILABLE_SEGMENT_MAX_ATTEMPTS`) it is left out while the media after it is saved. It
 counts as a missed segment, logged as a `SEGMENT-UNAVAILABLE` warning. Ending the attempt
 instead would restart the session, which takes seconds; a short live window moves past the
-segments after it meanwhile. A 404 on the last listed segment, a run of 3 such segments
-(`UNAVAILABLE_SEGMENT_MAX_RUN`), or any other refusal (a 403 for an expired token) still
-ends the attempt, so the session can fetch the stream again.
+segments after it meanwhile. The newest listed segment is often listed before the site
+serves it: it is fetched again on each poll while nothing is listed after it, up to 5
+attempts (`UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS`, about the session restart's own wait),
+and left out like the others once a later one is listed. Only the first attempt of a
+segment is a warning. A newest segment still unavailable after its attempts (the window
+stood still: a stream that ended or moved), a run of 3 such segments
+(`UNAVAILABLE_SEGMENT_MAX_RUN`), or any other refusal (a 403 for an expired token) ends the
+attempt, so the session can fetch the stream again.
 
 A gap line reports the playlist polls since the last good one that got no playlist
 (`failedPlaylistPolls=http-404x4`): the provider's playlist was unavailable, so the loop
@@ -326,7 +331,11 @@ Repeated HTTP failures are aggregated into one access incident spanning
 retry-created sessions: one immediate `ACCESS_INCIDENT_OPEN` warning and one
 `ACCESS_INCIDENT_CLOSE` with duration and counts. The optional fmp4-live snapshot arrives
 separately as `ACCESS_INCIDENT_EVIDENCE`; all three carry the incident's start
-time and recording identity, even when evidence arrives after recovery.
+time and recording identity, even when evidence arrives after recovery. An incident closes
+on the next good playlist poll (`playlist-recovered`), except one for a segment being
+refetched after a 404/410: it stays open across the polls in between and closes when that
+segment is saved (`segment-recovered`), left out (`segment-left-out`) or no longer listed
+(`segment-no-longer-listed`).
 Diagnostic network probes never block capture or change its state. At most one
 diagnostic runs per recording session, including retry attempts; another incident while it is pending still
 logs its open/close but starts no additional probe. Recovery candidates that never

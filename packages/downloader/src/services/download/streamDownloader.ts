@@ -24,10 +24,14 @@ export const REJECTED_SEGMENT_MAX_ATTEMPTS = 5;
 
 // A listed segment the provider answers 404/410 for is fetched once more on the next poll,
 // then left out while the media after it is saved: ending the loop would restart the session
-// (seconds), and a short live window moves past the segments after it meanwhile. A run of
-// such segments, or one with nothing listed after it, still ends the loop (a stream that
-// ended or moved).
+// (seconds), and a short live window moves past the segments after it meanwhile. The newest
+// listed segment is often listed before the site serves it: it is fetched on each poll while
+// nothing is listed after it, up to UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS (about the session
+// restart's own wait), and left out like the others once a later one is listed. A run of
+// such segments, or a newest one that stays unavailable while the window stands still, still
+// ends the loop (a stream that ended or moved).
 export const UNAVAILABLE_SEGMENT_MAX_ATTEMPTS = 2;
+export const UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS = 5;
 export const UNAVAILABLE_SEGMENT_MAX_RUN = 3;
 
 export interface DownloadResult {
@@ -368,6 +372,15 @@ export class StreamDownloader {
         let diskTimings = { write: 0, check: 0, append: 0 };
         // Listed segments left out in a row because the provider never served them.
         let unavailableRun = 0;
+        // The listed segment a 404/410 is being refetched for: its access incident stays open
+        // across the good playlist polls in between, and closes when it is saved, left out or
+        // no longer listed (one incident and one evidence probe per unavailable segment).
+        let unavailableSequence: number | null = null;
+        const resolveUnavailable = (outcome: string) => {
+            if (unavailableSequence === null) return;
+            unavailableSequence = null;
+            this.closeAccessIncident(alias, liveUrl, outcome);
+        };
         // Playlist polls that got no playlist since the last one that did (a gap line reports
         // them: the provider's playlist was unavailable, the loop was not late).
         const failedPlaylistPolls = new Map<string, number>();
@@ -472,7 +485,7 @@ export class StreamDownloader {
                     continue;
                 }
             }
-            this.closeAccessIncident(alias, liveUrl, "playlist-recovered");
+            if (unavailableSequence === null) this.closeAccessIncident(alias, liveUrl, "playlist-recovered");
 
             const mapMatch = content.match(/#EXT-X-MAP:URI="([^"]+)"/);
             if (mapMatch) {
@@ -501,6 +514,9 @@ export class StreamDownloader {
             failedPlaylistPolls.clear();
             previousPollStartedAt = playlistFetchStartedAt;
             const segments = identifiedSegments.filter(segment => !playlistManager.shouldSkipByTimeline(segment));
+            if (unavailableSequence !== null && !segments.some(segment => segment.providerSequence === unavailableSequence)) {
+                resolveUnavailable("segment-no-longer-listed");
+            }
 
             let downloadedThisIteration = false;
             let rejectedRetryPending = false;
@@ -549,23 +565,31 @@ export class StreamDownloader {
                             });
                         }
                         const status = fetchResult.status;
-                        if ((status === 404 || status === 410) && index < segments.length - 1 && unavailableRun < UNAVAILABLE_SEGMENT_MAX_RUN) {
+                        if ((status === 404 || status === 410) && unavailableRun < UNAVAILABLE_SEGMENT_MAX_RUN) {
+                            const newest = index === segments.length - 1;
+                            const maxAttempts = newest ? UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS : UNAVAILABLE_SEGMENT_MAX_ATTEMPTS;
                             const attempts = playlistManager.noteRejectedSegment(segment.providerSequence);
                             const details = {
                                 segment: segment.localName,
                                 providerSequence: segment.providerSequence,
                                 status,
                                 attempt: attempts,
-                                maxAttempts: UNAVAILABLE_SEGMENT_MAX_ATTEMPTS,
+                                maxAttempts,
+                                newest,
                             };
-                            if (attempts < UNAVAILABLE_SEGMENT_MAX_ATTEMPTS) {
-                                logger.warn(`[StreamDownloader] ${alias} segment unavailable — refetching on the next poll`, details);
+                            if (attempts < maxAttempts) {
+                                // One warning per segment; its later attempts are routine.
+                                logger.log(attempts === 1 ? "warn" : "debug", `[StreamDownloader] ${alias} segment unavailable — refetching on the next poll`, details);
                                 rejectedRetryPending = true;
+                                unavailableSequence = segment.providerSequence;
                                 break;
                             }
-                            unavailableRun++;
-                            playlistManager.abandonUnavailableSegment(segment.providerSequence, status);
-                            continue;
+                            if (!newest) {
+                                unavailableRun++;
+                                playlistManager.abandonUnavailableSegment(segment.providerSequence, status);
+                                if (unavailableSequence === segment.providerSequence) resolveUnavailable("segment-left-out");
+                                continue;
+                            }
                         }
                         logger.warn(`[StreamDownloader] ${alias} segment download failed — stopping`, {
                             segment: segment.localName,
@@ -661,6 +685,7 @@ export class StreamDownloader {
                         }
                         lastDownload = Date.now();
                         unavailableRun = 0;
+                        if (unavailableSequence === segment.providerSequence) resolveUnavailable("segment-recovered");
                         initTracker.incrementSegmentCount();
                         downloadedThisIteration = true;
                     }

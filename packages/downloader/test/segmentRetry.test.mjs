@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { REJECTED_SEGMENT_MAX_ATTEMPTS, StreamDownloader, UNAVAILABLE_SEGMENT_MAX_ATTEMPTS, UNAVAILABLE_SEGMENT_MAX_RUN } from '../dist/services/download/streamDownloader.js';
+import { REJECTED_SEGMENT_MAX_ATTEMPTS, StreamDownloader, UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS, UNAVAILABLE_SEGMENT_MAX_ATTEMPTS, UNAVAILABLE_SEGMENT_MAX_RUN } from '../dist/services/download/streamDownloader.js';
 import { PlaylistManager } from '../dist/services/download/playlistManager.js';
 import { DiskSession } from '../dist/services/download/diskSession.js';
 import { InitTracker } from '../dist/services/download/initTracker.js';
@@ -338,7 +338,7 @@ test('back-to-back sub-second disk steps across a batch still poll on the one-se
         ['10.ts', '11.ts', '12.ts', '13.ts', '14.ts', '15.ts']);
 });
 
-test('a segment 404 after a new init map URL leaves no unreferenced init file on disk', async (t) => {
+test('a refused segment after a new init map URL leaves no unreferenced init file on disk', async (t) => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'segment-retry-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const handle = { state: { alias: 'example' }, update(value) { Object.assign(this.state, value); } };
@@ -360,7 +360,7 @@ test('a segment 404 after a new init map URL leaves no unreferenced init file on
                 if (url.endsWith('/init-v1.mp4')) return { data: Buffer.from('init-bytes-1') };
                 if (url.endsWith('/init-v2.mp4')) return { data: Buffer.from('init-bytes-2') };
                 if (url.endsWith('/init-v3.mp4')) return { data: Buffer.from('init-bytes-3') };
-                if (url.endsWith('/s11.ts')) return { data: null, retryable: false, status: 404 };
+                if (url.endsWith('/s11.ts')) return { data: null, retryable: false, status: 403 };
                 return { data: Buffer.from(`media:${url}`) };
             },
         }),
@@ -407,10 +407,15 @@ test('a listed segment the provider answers 404 for is fetched once more, then l
     assert.equal(f.manager.missedSegmentCount, 1);
 });
 
-test('a run of unavailable segments, or one with nothing listed after it, still ends the loop', async (t) => {
-    const lastOnly = await fixture(t, async (url) => url.endsWith('/b.ts')
-        ? { data: null, retryable: false, status: 404 } : { data: Buffer.from(`media: ${url}`) });
+test('a run of unavailable segments, or a newest one that stays unavailable while the window stands still, still ends the loop', { timeout: 15000 }, async (t) => {
+    const requests = [];
+    const lastOnly = await fixture(t, async (url) => {
+        requests.push(path.basename(url));
+        return url.endsWith('/b.ts') ? { data: null, retryable: false, status: 404 } : { data: Buffer.from(`media: ${url}`) };
+    });
     assert.equal((await lastOnly.run()).exitReason, 'segment-failed');
+    assert.equal(requests.filter(name => name === 'b.ts').length, UNAVAILABLE_LAST_SEGMENT_MAX_ATTEMPTS);
+    assert.equal(lastOnly.manager.missedSegmentCount, 0, 'a segment the stream never got past is not a gap');
     const runLength = UNAVAILABLE_SEGMENT_MAX_RUN + 2;
     const all = `#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:10\n`
         + Array.from({ length: runLength }, (_, index) => `#EXTINF:1,\nu${index}.ts\n`).join('') + '#EXT-X-ENDLIST\n';
@@ -419,6 +424,60 @@ test('a run of unavailable segments, or one with nothing listed after it, still 
         fetchSegment: async () => ({ data: null, retryable: false, status: 404 }) });
     assert.equal((await gone.run()).exitReason, 'segment-failed');
     assert.equal(gone.manager.missedSegmentCount, UNAVAILABLE_SEGMENT_MAX_RUN);
+});
+
+// What one site's CDN does a few times a week: the newest listed segment answers 404 for a
+// moment, then is served. The loop used to end on it; the session's restart (5 s and more)
+// let the two-segment window move past the segments after it, counted as missed.
+test('a newest listed segment that answers 404 is fetched again on the next poll without ending the loop', { timeout: 15000 }, async (t) => {
+    const logger = (await import('../dist/common/logger.js')).default;
+    const incidents = [];
+    for (const level of ['warn', 'info']) {
+        t.mock.method(logger, level, (message, details) => { if (message.includes('ACCESS_INCIDENT')) incidents.push([message, details?.outcome]); });
+    }
+    const started = Date.now();
+    // Two-second segments in a two-segment window: s11 is listed at once, s12 after 2 s.
+    const playlistAt = () => {
+        const elapsed = Date.now() - started;
+        if (elapsed >= 4000) return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:12\n#EXTINF:2,\ns12.ts\n#EXTINF:2,\ns13.ts\n#EXT-X-ENDLIST\n';
+        if (elapsed >= 2000) return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:11\n#EXTINF:2,\ns11.ts\n#EXTINF:2,\ns12.ts\n';
+        return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:2,\ns10.ts\n#EXTINF:2,\ns11.ts\n';
+    };
+    const requests = [];
+    const fetchSegment = async (url) => {
+        requests.push(path.basename(url));
+        // Listed before the CDN serves it: 404 for its first second.
+        if (url.endsWith('/s11.ts') && Date.now() - started < 1000) return { data: null, retryable: false, status: 404 };
+        return { data: Buffer.from(`unprobeable media: ${url}`) };
+    };
+    const f = await fixture(t, fetchSegment);
+    f.provider.createDownloadSession = () => ({ fetchPlaylist: async () => playlistAt(), fetchSegment });
+    const result = await f.run();
+    assert.equal(result.exitReason, 'remote-endlist', 'the 404 did not end the attempt');
+    assert.ok(requests.filter(name => name === 's11.ts').length >= 2);
+    const saved = (await readFile(path.join(f.root, 'playlist.m3u8'), 'utf8')).split('\n');
+    const sequences = saved.filter(line => line.endsWith('.ts')).map(line => Number(line.match(/_(\d+)\.ts$/)[1]));
+    assert.deepEqual(sequences, [10, 11, 12, 13]);
+    assert.equal(f.manager.missedSegmentCount, 0);
+    // One incident for the segment, closed when it was saved, not one per refetch.
+    assert.deepEqual(incidents, [['[LIVE-A] ACCESS_INCIDENT_OPEN', undefined], ['[LIVE-A] ACCESS_INCIDENT_CLOSE', 'segment-recovered']]);
+});
+
+test('a newest segment never served is left out once a later one is listed, without ending the loop', { timeout: 15000 }, async (t) => {
+    const started = Date.now();
+    const playlistAt = () => Date.now() - started >= 1500
+        ? '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:11\n#EXTINF:2,\ns11.ts\n#EXTINF:2,\ns12.ts\n#EXT-X-ENDLIST\n'
+        : '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:2,\ns10.ts\n#EXTINF:2,\ns11.ts\n';
+    const fetchSegment = async (url) => url.endsWith('/s11.ts')
+        ? { data: null, retryable: false, status: 404 } : { data: Buffer.from(`unprobeable media: ${url}`) };
+    const f = await fixture(t, fetchSegment);
+    f.provider.createDownloadSession = () => ({ fetchPlaylist: async () => playlistAt(), fetchSegment });
+    assert.equal((await f.run()).exitReason, 'remote-endlist');
+    const saved = (await readFile(path.join(f.root, 'playlist.m3u8'), 'utf8')).split('\n');
+    const sequences = saved.filter(line => line.endsWith('.ts')).map(line => Number(line.match(/_(\d+)\.ts$/)[1]));
+    assert.deepEqual(sequences, [10, 12]);
+    assert.equal(saved[saved.findIndex(line => line.endsWith('_12.ts')) - 2], '#EXT-X-DISCONTINUITY');
+    assert.equal(f.manager.missedSegmentCount, 1);
 });
 
 // The site's live playlist answering 404 for seconds while the stream goes on: the window
